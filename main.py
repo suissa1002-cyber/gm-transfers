@@ -18780,6 +18780,9 @@ def _wp_app_auth():
 class CargoCreateIn(BaseModel):
     pickup: bool = False        # נק׳ איסוף (shipping_type=2)
     double: bool = False        # משלוח כפול
+    # 📦 משלוח השלמה (אסי 01/12/26): הזמנה שכבר נשלחה וצריך לשלוח עוד פריט → משלוח **נוסף**
+    # ב-Cargo (שליח חדש, עלות נוספת). דורש גשר ≥1.2.0. לא מקדם סטטוס ולא שולח ללקוח הודעת הפצה.
+    supplement: bool = False
 
 
 _STATUS_NOTIFY_TPL = {                       # סטטוס → template מאושר (2 פרמטרים)
@@ -19148,7 +19151,8 @@ def admin_order_cargo(oid: int, body: CargoCreateIn, x_admin_key: Optional[str] 
     r = _rq.post(f"{base}/wp-json/gm-cargo/v1/create",
                  json={"order_id": oid,
                        "shipping_type": 2 if body.pickup else 1,
-                       "double_delivery": 2 if body.double else 1},
+                       "double_delivery": 2 if body.double else 1,
+                       "force_new": bool(body.supplement)},
                  auth=auth, headers={"User-Agent": _PP_UA}, timeout=90)
     try:
         j = r.json()
@@ -19195,6 +19199,29 @@ def admin_order_cargo(oid: int, body: CargoCreateIn, x_admin_key: Optional[str] 
         logger.warning("cargo create failed for %s: %s %s", oid, r.status_code, str(j)[:300])
         raise HTTPException(502, f"יצירת המשלוח נכשלה: {msg}")
     out = {"ok": True, "existing": j.get("existing"), "shipments": j.get("shipments") or j.get("shipment")}
+    if body.supplement:
+        if j.get("existing") or "new_ids" not in j:
+            # גשר ישן (<1.2.0) מחזיר את המשלוח הקיים במקום ליצור חדש — לא מעמידים פנים שנוצר
+            raise HTTPException(409, "תוסף הגשר באתר ישן — משלוח השלמה דורש את Green Mobile - Cargo Bridge "
+                                     "בגרסה 1.2.0. לא נוצר משלוח חדש.")
+        new_ids = [str(x) for x in (j.get("new_ids") or [])]
+        out["new_ids"] = new_ids
+        try:
+            u = _current_user()
+            who = (u or {}).get("name") or "GreenOS"
+            _rq.post(f"{base}/wp-json/wc/v3/orders/{oid}/notes", auth=(k, s_), timeout=25,
+                     json={"note": f"📦 נוצר משלוח השלמה ב-Cargo ({', '.join(new_ids) or '?'}) — {who} דרך GreenOS"})
+        except Exception:  # noqa: BLE001
+            pass
+        if new_ids:
+            try:
+                rl = _rq.get(f"{base}/wp-json/gm-cargo/v1/label/{oid}", params={"shipment_id": new_ids[0]},
+                             auth=auth, headers={"User-Agent": _PP_UA}, timeout=60)
+                if rl.ok and rl.json().get("ok"):
+                    out["pdf"] = rl.json().get("pdf")
+            except Exception:  # noqa: BLE001
+                pass
+        return out      # ⛔ בלי _advance_to_shipping — ההזמנה כבר נשלחה; לא מעירים הודעות ללקוח
     try:  # תווית — מנסים מיד; אם נכשל מחזירים בלי, אפשר לבקש שוב
         rl = _rq.get(f"{base}/wp-json/gm-cargo/v1/label/{oid}", auth=auth,
                      headers={"User-Agent": _PP_UA}, timeout=60)
@@ -19207,11 +19234,13 @@ def admin_order_cargo(oid: int, body: CargoCreateIn, x_admin_key: Optional[str] 
 
 
 @app.get("/api/admin/orders/{oid}/cargo-label")
-def admin_order_cargo_label(oid: int, x_admin_key: Optional[str] = Header(None)):
+def admin_order_cargo_label(oid: int, shipment_id: Optional[str] = None,
+                            x_admin_key: Optional[str] = Header(None)):
     _require_admin(x_admin_key)
     import requests as _rq
     base, _, _ = _wc_creds()
     r = _rq.get(f"{base}/wp-json/gm-cargo/v1/label/{oid}", auth=_wp_app_auth(),
+                params={"shipment_id": shipment_id} if shipment_id else None,
                 headers={"User-Agent": _PP_UA}, timeout=60)
     try:
         j = r.json()
@@ -19219,6 +19248,8 @@ def admin_order_cargo_label(oid: int, x_admin_key: Optional[str] = Header(None))
         j = {}
     if not r.ok or not j.get("ok"):
         raise HTTPException(502, "התווית לא זמינה — ודא שקיים משלוח להזמנה")
+    if shipment_id:   # הדפסה חוזרת של משלוח מסוים (גם השלמה) — לא נוגעים בסטטוס
+        return {"ok": True, "pdf": j.get("pdf"), "status": None}
     new_status = _advance_to_shipping(oid)   # הדפסת תווית → ההזמנה בשלב הפצה
     return {"ok": True, "pdf": j.get("pdf"), "status": new_status}
 

@@ -12978,14 +12978,79 @@ async function wcoResendConfirm(oid){
     hideLoading(); toast('אישור ההזמנה נשלח ✓',true); openWcOrder(oid); }
   catch(e){ hideLoading(); toast((e&&e.detail)||'השליחה נכשלה',false); }
 }
-async function wcoCargoLabel(oid){
+// 🚚 תווית Cargo (אסי 01/12/26): הזמנה שכבר יש לה משלוח → חלון: הדפסה חוזרת של תווית קיימת,
+// או הנפקת **משלוח השלמה** חדש (שליח נוסף בתשלום) — באישור כפול. השלמה לא מקדמת סטטוס.
+function wcoCargoShipments(d){
+  const c=(d&&d.cargo)||{}; if(typeof c!=='object') return [];
+  return Object.keys(c).map(id=>{ const v=c[id]||{}; const st=v.status||{};
+    return {id:String(id),created:v.created_at||'',st:(typeof st==='object'?(st.text||''):String(st||'')),driver:v.driver_name||''}; })
+    .sort((a,b)=>String(a.created).localeCompare(String(b.created)));
+}
+function wcoCargoLabel(oid){
+  const d=S._wcoD||{}; const sh=wcoCargoShipments(d);
+  const pickup=(d.ship_tag||'').includes('tlv');
+  const row=(x,i)=>`<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:11px">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700">${i===0?'משלוח מקורי':'משלוח השלמה '+i} · <span style="direction:ltr;font-family:monospace">${escW(x.id)}</span></div>
+        <div class="muted" style="font-size:12px">${escW([x.created,x.st,x.driver].filter(Boolean).join(' · ')||'—')}</div>
+      </div>
+      <button class="btn-ghost" style="padding:8px 12px;border-color:#0369a1;color:#0369a1;white-space:nowrap" onclick="wcoCargoPrint(${oid},${sh.length>1?`'${escW(x.id)}'`:'null'})">🖨️ הדפס שוב</button>
+    </div>`;
+  wswOv(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <b style="font-size:16px">🚚 תווית Cargo · הזמנה #${escW(String(d.number||oid))}</b>
+      <button class="dr-x" onclick="wswClose()">✕</button></div>
+    <div class="muted" style="font-size:12.5px;margin-bottom:12px">${sh.length>1?sh.length+' משלוחים להזמנה':'כבר קיים משלוח להזמנה'} — אפשר להדפיס שוב את התווית, או להנפיק משלוח השלמה חדש.</div>
+    <div style="display:flex;flex-direction:column;gap:8px">${sh.length?sh.map(row).join(''):row({id:'—',created:'',st:'',driver:''},0)}</div>
+    ${sh.length>1?`<button class="btn-ghost" style="width:100%;margin-top:8px;border-color:#0369a1;color:#0369a1" onclick="wcoCargoPrint(${oid},null)">🖨️ הדפס את כל התוויות</button>`:''}
+    <div id="cgoSup" style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line,#d1d5db)">
+      <button class="btn-ghost" style="width:100%;padding:11px;border-color:#b45309;color:#b45309;font-weight:700" onclick="wcoCargoSupStep(${oid},${pickup})">📦 הנפק תווית חדשה — משלוח השלמה</button>
+    </div>
+    <button class="btn-ghost" style="width:100%;margin-top:10px;color:var(--muted,#888)" onclick="wswClose()">סגור</button>`);
+}
+async function wcoCargoPrint(oid,shipId){
   showLoading('מביא תווית…');
   try{
-    const r=await api('/api/admin/orders/'+oid+'/cargo-label',null,60000);
-    if(r.pdf) window.open(r.pdf,'_blank');
-    else toast('אין תווית זמינה',false);
-    if(r.status==='shipping-stage'){ toast('ההזמנה עברה לשלב הפצה ✓',true); loadWcOrders(); openWcOrder(oid); }
-  }catch(e){ toast('התווית לא זמינה',false); }
+    const r=await api('/api/admin/orders/'+oid+'/cargo-label'+(shipId?'?shipment_id='+encodeURIComponent(shipId):''),null,60000);
+    if(r.pdf) window.open(r.pdf,'_blank'); else toast('אין תווית זמינה',false);
+    if(r.status==='shipping-stage'){ toast('ההזמנה עברה לשלב הפצה ✓',true); wswClose(); loadWcOrders(); openWcOrder(oid); }
+  }catch(e){ toast((e&&e.detail)||'התווית לא זמינה',false); }
+  hideLoading();
+}
+// אישור כפול: שלב 1 = הסבר + "המשך", שלב 2 = אישור סופי אדום
+function wcoCargoSupStep(oid,pickup){
+  const box=document.getElementById('cgoSup'); if(!box) return;
+  box.innerHTML=`<div style="background:#fff7ed;border:1px solid #fdba74;color:#7c2d12;border-radius:11px;padding:12px;font-size:13px;line-height:1.55">
+      <b>⚠️ משלוח השלמה = משלוח חדש ב-Cargo</b><br>
+      • יוזמן <b>שליח נוסף</b> ללקוח, והמשלוח <b>יחויב בנפרד</b> ב-Cargo.<br>
+      • התווית הקיימת לא משתנה, וסטטוס ההזמנה לא משתנה (הלקוח לא מקבל הודעת הפצה).<br>
+      • ${pickup?'נקודת מסירה ת״א (כמו ההזמנה)':'משלוח עד הבית (כמו ההזמנה)'}.
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn-ghost" style="flex:1" onclick="wcoCargoLabel(${oid})">ביטול</button>
+      <button class="btn-ghost" style="flex:1;border-color:#b45309;color:#b45309;font-weight:700" onclick="wcoCargoSupConfirm(${oid},${pickup})">המשך →</button>
+    </div>`;
+}
+function wcoCargoSupConfirm(oid,pickup){
+  const box=document.getElementById('cgoSup'); if(!box) return;
+  box.innerHTML=`<div style="background:#fef2f2;border:1px solid #fca5a5;color:#7f1d1d;border-radius:11px;padding:12px;font-size:13.5px;text-align:center">
+      <b>אישור סופי:</b> ליצור עכשיו משלוח השלמה חדש ב-Cargo להזמנה #${escW(String((S._wcoD||{}).number||oid))}?<br>
+      <span style="font-size:12px">הפעולה מזמינה שליח ולא ניתנת לביטול מכאן.</span>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn-ghost" style="flex:1" onclick="wcoCargoLabel(${oid})">ביטול</button>
+      <button class="btn-ghost" style="flex:1;background:#dc2626;border-color:#dc2626;color:#fff;font-weight:800" onclick="wcoCargoSupGo(${oid},${pickup})">✔ כן, צור משלוח השלמה</button>
+    </div>`;
+}
+async function wcoCargoSupGo(oid,pickup){
+  wswClose();
+  showLoading('יוצר משלוח השלמה ב-Cargo…');
+  try{
+    const r=await api('/api/admin/orders/'+oid+'/cargo',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({pickup:!!pickup,supplement:true})},120000);
+    toast('משלוח ההשלמה נוצר ב-Cargo ✓ '+((r.new_ids||[]).join(', ')),true);
+    if(r.pdf) window.open(r.pdf,'_blank'); else toast('התווית עוד לא זמינה — אפשר להדפיס מהכפתור',false);
+    loadWcOrders(); openWcOrder(oid);
+  }catch(e){ toast((e&&e.detail)||'יצירת משלוח ההשלמה נכשלה',false); }
   hideLoading();
 }
 async function wcoAutoTransfer(oid,force){
