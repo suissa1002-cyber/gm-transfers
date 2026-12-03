@@ -15352,10 +15352,35 @@ def admin_order_detail(oid: int, x_admin_key: Optional[str] = Header(None)):
     except Exception:  # noqa: BLE001
         pass
     # פרטי תשלום PayPlus — מהתוסף באתר (payplus_*) עם נסיגה ל-meta של GreenOS
+    # ⚠️ 03/12/26: תוסף PayPlus כותב את השדות השטוחים (אישור/ת.ז.) רק כשהלקוח חוזר לאתר
+    # אחרי התשלום. כשהחזרה נכשלת (504/סגירת חלון/Apple Pay) נשמרת רק תשובת ה-callback —
+    # הנתונים שם, אז נופלים אליהם.
+    def _pp_resp(*keys):
+        for src in ("payplus_callback_response", "payplus_response"):
+            v = meta.get(src)
+            if isinstance(v, str):
+                try:
+                    v = json_mod.loads(v)
+                except Exception:  # noqa: BLE001
+                    v = None
+            stack = [v] if isinstance(v, (dict, list)) else []
+            while stack:
+                cur = stack.pop()
+                if isinstance(cur, dict):
+                    for kk in keys:
+                        val = cur.get(kk)
+                        if val not in (None, "", [], {}) and not isinstance(val, (dict, list)):
+                            return str(val)
+                    stack.extend(x for x in cur.values() if isinstance(x, (dict, list)))
+                elif isinstance(cur, list):
+                    stack.extend(x for x in cur if isinstance(x, (dict, list)))
+        return ""
     pay = {
-        "approval": meta.get("payplus_approval_num") or meta.get("greenos_payplus_approval") or "",
+        "approval": (meta.get("payplus_approval_num") or meta.get("greenos_payplus_approval")
+                     or _pp_resp("approval_number", "approval_num") or ""),
         "four_digits": meta.get("payplus_four_digits") or meta.get("greenos_payplus_4digits") or "",
-        "id_number": meta.get("payplus_identification_number") or meta.get("greenos_payplus_idnum") or "",
+        "id_number": (meta.get("payplus_identification_number") or meta.get("greenos_payplus_idnum")
+                      or _pp_resp("identification_number") or ""),
         "payments": meta.get("payplus_number_of_payments") or meta.get("greenos_payplus_payments") or "",
         "brand": meta.get("payplus_brand_name") or meta.get("greenos_payplus_brand") or "",
         "method": meta.get("payplus_method") or "",
