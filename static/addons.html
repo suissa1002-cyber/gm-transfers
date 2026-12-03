@@ -38,6 +38,13 @@
   .drop.over{border-color:var(--accent);background:var(--accent-soft)}
   .drop img{max-width:120px;max-height:120px;object-fit:contain;border-radius:10px;background:#fff}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .ordbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:4px 0 12px;border:1px dashed var(--line,#d1d5db);border-radius:12px}
+  .ordbar .ot{font-size:12.5px;font-weight:700;color:var(--ink)}
+  .ordpill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;border:1.5px solid var(--line,#d1d5db);background:var(--card,#fff);font-weight:700;font-size:13px;cursor:grab;user-select:none;touch-action:none}
+  .ordpill .n{font-size:11px;color:#6b7280;font-weight:600}
+  .ordpill.first{border-color:#16a34a;color:#15803d}
+  .ordpill.drag{opacity:.55;cursor:grabbing;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+  .ordbar .oreset{margin-inline-start:auto;font-size:12px}
   .chip{background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 14px;
     font-size:.9rem;font-weight:700;cursor:pointer;font-family:inherit;color:var(--ink)}
   .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -758,6 +765,47 @@ $('mres').addEventListener('click', e => {
   $('mq').value = ''; $('mres').hidden = true;
   showProd();
 });
+/* ── סדר צ׳יפים ידני למוצר (אסי, 03/12/26): "לערוך בגרירה את הסדר של הצ׳יפים — יש מוצרים
+ * שארצה לקדם משהו על פני משהו אחר". הראשון = הצ׳יפ שנפתח כברירת מחדל בעמוד המוצר.
+ * גרירה ב-pointer events (עכבר + מגע). שמירה מיד בשחרור; "ברירת מחדל" מוחק את הסדר הידני. */
+let MORDER = [];
+(function () {
+  let drag = null, moved = false;
+  document.addEventListener('pointerdown', e => {
+    const p = e.target.closest('.ordpill'); if (!p) return;
+    drag = p; moved = false; p.classList.add('drag'); p.setPointerCapture && p.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const bar = drag.parentElement;
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find(el => el.classList && el.classList.contains('ordpill') && el !== drag);
+    if (!over || over.parentElement !== bar) return;
+    const r = over.getBoundingClientRect();
+    const rtl = getComputedStyle(bar).direction === 'rtl';
+    const after = rtl ? e.clientX < r.left + r.width / 2 : e.clientX > r.left + r.width / 2;
+    bar.insertBefore(drag, after ? over.nextSibling : over);
+    moved = true;
+  });
+  document.addEventListener('pointerup', async () => {
+    if (!drag) return;
+    const bar = drag.parentElement; drag.classList.remove('drag'); drag = null;
+    if (!moved || !MPROD) return;
+    const order = [...bar.querySelectorAll('.ordpill')].map(x => x.dataset.slug);
+    bar.querySelectorAll('.ordpill').forEach((x, i) => x.classList.toggle('first', !i));
+    try {
+      await api('chip-order', { product: MPROD.id, order });
+      say('הסדר נשמר — "' + (MORDER.find(o => o.slug === order[0]) || {}).label + '" ייפתח ראשון ✓', 'ok');
+      await showProd();
+    } catch (err) { say(err.message, 'err'); await showProd(); }
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-oreset]'); if (!b || !MPROD) return;
+    b.disabled = true;
+    try { await api('chip-order', { product: MPROD.id, order: [] }); say('חזר לסדר ברירת המחדל ✓', 'ok'); await showProd(); }
+    catch (err) { say(err.message, 'err'); b.disabled = false; }
+  });
+})();
 async function showProd() {
   if (!MPROD) return;
   $('mSel').innerHTML = `<b style="color:var(--ink)">${MPROD.name}</b> · מזהה ${MPROD.id}`;
@@ -773,7 +821,12 @@ async function showProd() {
     }
     const money = v => '₪' + Math.round(+v).toLocaleString('he-IL');
     const dealVal = it => { const d = String(it.dev_deal || ''); return d.startsWith('final:') ? Math.round(+d.slice(6)) : ''; };
-    $('mPrev').innerHTML = `<div class="hint" style="margin-bottom:8px">
+    MORDER = g.map(grp => ({ slug: grp.slug, label: grp.label, n: grp.items.length }));
+    $('mPrev').innerHTML = (g.length > 1 ? `<div class="ordbar" id="ordBar">
+        <span class="ot">סדר הצ׳יפים בעמוד (גררו):</span>
+        ${MORDER.map((o, i) => `<span class="ordpill${i ? '' : ' first'}" data-slug="${o.slug}">⠿ ${o.label} <span class="n">${o.n}</span></span>`).join('')}
+        <button class="btn btn-sm oreset" data-oreset="1" title="חזרה לסדר ברירת המחדל: קבוצה עם תוספת כלולה ראשונה, ואחריה הסדר הכללי">↺ ברירת מחדל</button>
+      </div>` : '') + `<div class="hint" style="margin-bottom:8px">
         <b>כלול עם המכשיר</b> = מגיע עם המכשיר ב-₪0, מסומן מראש בעמוד ונכנס להזמנה כשורה. בחירת תוספת אחרת באותו צ׳יפ <b>מחליפה</b> אותו.
         <b>מחיר מיוחד</b> = חל <b>רק</b> במכשיר הזה, ורק כשהמכשיר בסל.</div>` + g.map(grp => `
       <div class="grp"><b>${grp.label}</b>

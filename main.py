@@ -8400,7 +8400,9 @@ _ADDON_ROUTES = {"list", "save", "delete", "chips", "chips-save", "targets", "pr
                  # v0.6.0 — מוצר קיים מהקטלוג ככרטיסיה (אסי, 09/08)
                  "catalog-search", "catalog-register", "catalog-unregister",
                  # v0.8.0 — "כלול עם המכשיר" + מחיר מיוחד לפי מכשיר (אסי, 26/11)
-                 "prodset"}
+                 "prodset",
+                 # v0.8.1 — סדר צ׳יפים ידני למוצר (גרירה) (אסי, 03/12)
+                 "chip-order"}
 
 
 def _wp_call(method: str, route: str, params=None, json_body=None, timeout: int = 90):
