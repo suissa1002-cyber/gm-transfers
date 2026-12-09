@@ -735,10 +735,38 @@
     s = s.replace(/^\*+/, '').trim();
     return s.length <= 32 && SPEC_LABELS.some(function (k) { return s.indexOf(k) > -1; });
   }
+  /* פורמט "סעיפים + תבליטים" (כותרת סעיף, שורות • , מפרידי ⸻) — למשל OnePlus 15 (37559).
+     עד 09/12/2026 נפל למצב "נקודתיים" ונשבר: כותרות סעיף נדבקו לשורה הקודמת, "• רזולוציה" הפך
+     לכותרת, ו-⸻ הוצג כ"———". כאן: כותרת סעיף=שורה קצרה בלי תבליט; כל תבליט בשורה משלו. */
+  var SEP_RE = /^[\u2E3B\u2014\u2013_\-=~\s]+$/;
+  var BUL_RE = /^[\u2022\u25CF\u25AA\u25E6\u00B7]/;
+  function parseBulletSpec(lines) {
+    var rows = [], cur = null;
+    lines.forEach(function (l) {
+      if (SEP_RE.test(l)) return;
+      if (BUL_RE.test(l)) {
+        var item = l.replace(BUL_RE, '').replace(/[\u200e\u200f]/g, '').trim();
+        if (!item) return;
+        if (!cur) { cur = ['פרטים', [], 1]; rows.push(cur); }
+        cur[1].push(item);
+        return;
+      }
+      var t = l.replace(/^\*+\s*/, '').replace(/[\u200e\u200f]/g, '').trim(), i = t.indexOf(':');
+      if (i > -1 && i < t.length - 1 && i <= 40) {           /* "מפתח: ערך" בודד → שורה משלו */
+        rows.push([t.slice(0, i).trim(), [t.slice(i + 1).trim()], 1]); cur = null; return;
+      }
+      if (t.length <= 40) { cur = [t.replace(/:\s*$/, '').trim(), [], 1]; rows.push(cur); return; }
+      if (!cur) { cur = ['פרטים', [], 1]; rows.push(cur); }
+      cur[1].push(t);                                      /* שורה ארוכה (רשימת מצבים וכו') */
+    });
+    return rows.filter(function (r) { return r[1].length; });
+  }
   function parseSpec(text) {
     var lines = text.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
     var colon = lines.filter(function (l) { return l.indexOf(':') > -1; }).length;
+    var bullets = lines.filter(function (l) { return BUL_RE.test(l); }).length;
     var rows = [];
+    if (lines.length && bullets >= lines.length * 0.3) return parseBulletSpec(lines);
     if (lines.length && colon >= lines.length * 0.5) {
       lines.forEach(function (l) {
         var i = l.indexOf(':');
@@ -781,7 +809,7 @@
       extra += '<div class="spec-row"><div class="spec-k">' + esc(k) + '</div><div class="spec-v">' + esc(v) + '</div></div>';
     });
     var h = rows.map(function (r) {
-      return '<div class="spec-row"><div class="spec-k">' + esc(r[0]) + '</div><div class="spec-v">' + esc(r[1].join(' · ')) + '</div></div>';
+      return '<div class="spec-row"><div class="spec-k">' + esc(r[0]) + '</div><div class="spec-v">' + (r[2] ? r[1].map(esc).join('<br>') : esc(r[1].join(' · '))) + '</div></div>';
     }).join('') + extra;
     $tbl.replaceWith('<div class="specwrap">' + h + '</div>');
   }
