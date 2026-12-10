@@ -961,6 +961,7 @@ def register_recurring_jobs():
     scheduler.add_job(_alerts_job, "interval", minutes=15, id="alerts", max_instances=1)
     # 🔴 רשת ביטחון: "שולם" בלי עסקת PayPlus (הונאה 54856, 24/11/26) → בהמתנה + טלגרם
     scheduler.add_job(_nopay_guard_job, "interval", minutes=2, id="nopay_guard", max_instances=1, coalesce=True)
+    scheduler.add_job(_paid_cancelled_guard_job, "interval", minutes=5, id="paid_cancelled_guard", max_instances=1, coalesce=True)
     # 🟩 GreenDay · לוח מוצרים ← Monday: קבוצות פעילות כל 5 דק', הלוח המלא כל 6 שעות (מכסת API!)
     scheduler.add_job(_greenday_sync_job, "interval", minutes=5, id="greenday_sync",
                       max_instances=1, coalesce=True)
@@ -15010,6 +15011,61 @@ def _nopay_guard_job():
                   + ("✅ הועברה ל<b>בהמתנה</b> אוטומטית" if held else "⚠️ <b>לא הצלחתי להעביר לבהמתנה — לעצור ידנית!</b>")
                   + "\n⛔ לא למסור עד שמוודאים תשלום ב-PayPlus")
 
+
+
+def _paid_cancelled_suspect(o: dict) -> bool:
+    """ההפך מ-_nopay_suspect: הזמנה **מבוטלת** שיש לה תשלום **מאושר** ב-PayPlus.
+
+    🔴 09/12/26 (הזמנה 55289, ₪1,999): WC ביטל ב-19:17:25 בתום השהיית מלאי, והלקוח סיים
+    לשלם ב-19:17:26. ה-callback של PayPlus כתב את פרטי העסקה אבל לא העביר ל"בטיפול"
+    (needs_payment=false על מבוטלת) — הכסף נגבה וההזמנה נשארה מבוטלת בשקט.
+    date_paid ריק = מעולם לא סומנה שולם (ביטול ידני של הזמנה ששולמה → date_paid מלא, לא מתריע)."""
+    try:
+        if o.get("status") != "cancelled" or o.get("created_via") != "checkout":
+            return False
+        if not str(o.get("payment_method") or "").startswith("payplus") or o.get("date_paid"):
+            return False
+        md = {m.get("key"): m.get("value") for m in (o.get("meta_data") or [])}
+        return md.get("payplus_status") == "approved" or str(md.get("payplus_status_code")) == "000"
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _paid_cancelled_guard_job():
+    import requests as _rq
+    creds = _wc_creds()
+    if not creds:
+        return
+    base, k, s = creds
+    since = (datetime.utcnow() - timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        r = _rq.get(f"{base}/wp-json/wc/v3/orders", auth=(k, s), timeout=45,
+                    params={"status": "cancelled", "per_page": 50, "modified_after": since,
+                            "dates_are_gmt": "true"})
+        orders = r.json() if r.ok else []
+    except Exception as e:  # noqa: BLE001
+        logger.warning("paid-cancelled guard fetch failed: %s", e)
+        return
+    for o in orders if isinstance(orders, list) else []:
+        if not _paid_cancelled_suspect(o):
+            continue
+        oid = o.get("id")
+        key = f"paid_cancelled_guard:{oid}"
+        if db.sales_state_get(key):
+            continue
+        db.sales_state_set(key, datetime.now().isoformat(timespec="seconds"))
+        try:
+            _rq.post(f"{base}/wp-json/wc/v3/orders/{oid}/notes", auth=(k, s), timeout=30, json={
+                "note": "🔴 GreenOS: ההזמנה מבוטלת אבל ב-PayPlus יש עסקה מאושרת — הלקוח שילם. "
+                        "כנראה בוטלה בתום השהיית המלאי רגע לפני התשלום. לבדוק ולהחזיר ל'בטיפול'."})
+        except Exception as e:  # noqa: BLE001
+            logger.warning("paid-cancelled note failed %s: %s", oid, e)
+        b = o.get("billing") or {}
+        items = ", ".join((li.get("name") or "")[:40] for li in (o.get("line_items") or [])[:3])
+        _tg_admin(f"🔴 <b>הזמנה מבוטלת — אבל הלקוח שילם ב-PayPlus</b> — #{oid}\n"
+                  f"₪{o.get('total')} · {items}\n"
+                  f"{b.get('first_name', '')} {b.get('last_name', '')} · {b.get('phone', '')}\n"
+                  "כנראה בוטלה בתום השהיית המלאי רגע לפני התשלום → להחזיר ל<b>בטיפול</b>")
 
 def _admin_orders_latest_fetch():
     raw = _orders_latest_raw()
