@@ -11616,6 +11616,8 @@ def _hamilton_sync_job():
         db.sales_state_set("hamilton_last_run", datetime.now().isoformat(timespec="seconds"))
         if res.get("changed") or res.get("warnings"):
             logger.info("hamilton_sync: %s", res)
+        if any(("אזל" in c or "חזר למלאי" in c) for c in res.get("changed") or []):
+            _catalog_mark_dirty()   # שינוי מלאי לא עובר בסניפט המחיר → עמודי הקטגוריה האפויים לא ידעו
         return res
     except Exception as e:  # noqa: BLE001
         logger.warning("hamilton_sync failed: %s", e)
