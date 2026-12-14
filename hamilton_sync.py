@@ -1,0 +1,184 @@
+"""
+🔄 סנכרון מחיר+מלאי מול המילטון (anker-il.co.il / mi-il.co.il — אותה פלטפורמה).
+
+סוכם עם המילטון: מוצרי "בית לקוח" שלהם אצלנו מסונכרנים למחיר ולמלאי שבאתר שלהם.
+גל ראשון (14/12/2026): 8 שואבים רובוטיים eufy. ההרחבה = רק לסמן מוצר חדש ב-meta,
+בלי לשנות קוד:
+    _supplier=hamilton · _hamilton_barcode=<מק"ט המילטון> · _hamilton_url=<דף המוצר אצלם>
+
+איך: GET אחד של /all-products לכל אתר (~0.5MB, כל הקטלוג בכרטיסים) →
+barcode → מחיר נוכחי, מחיר מחוק (del), במלאי/אזל. מוצר שלא נמצא בכרטיסים →
+fallback לדף המוצר עצמו. מעדכן ב-WC רק כשיש הבדל.
+
+הגנות:
+- מחיר שלא נקרא / 0 → לא נוגעים.
+- קפיצת מחיר מעל 40% → לא מעדכנים, התראה לאדמין (טעות הקלדה אצלם / פרסור שבור).
+- מוצר שנעלם מהאתר שלהם (404) → אזל מהמלאי + התראה.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+from urllib.parse import urlparse
+
+import requests
+
+log = logging.getLogger("hamilton_sync")
+
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) GreenMobile-sync"}
+TAG_BEIT_LAKOACH = 3630
+MAX_JUMP = 0.40
+
+_CUBE = re.compile(r'(?=<div class="[^"]*product-cube)')
+_BARCODE = re.compile(r'data-barcode="(\d+)"')
+_SITE_PRICE = re.compile(r'class="site-price">\s*([\d,]+)\s*₪')
+_DEL_CARD = re.compile(r'class="del[^"]*">\s*([\d,]+)\s*₪')
+_PAGE_PRICE = re.compile(r'single-price[^"]*">\s*<span class="price">\s*([\d,]+)\s*₪')
+_PAGE_DEL = re.compile(r'<span class="del">\s*([\d,]+)\s*₪')
+
+
+def _num(s):
+    try:
+        return int(round(float(str(s).replace(",", "").strip())))
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_cards(html: str) -> dict:
+    """barcode → {price, was, in_stock} מכל כרטיסי המוצר בעמוד."""
+    out = {}
+    for c in _CUBE.split(html)[1:]:
+        m = _BARCODE.search(c)
+        if not m or m.group(1) in out:
+            continue
+        # הכרטיס נגמר לפני הכרטיס הבא — אבל לא לגלוש לבלוק ההשוואה
+        body = c[:6000]
+        p = _SITE_PRICE.search(body)
+        d = _DEL_CARD.search(body)
+        out[m.group(1)] = {
+            "price": _num(p.group(1)) if p else None,
+            "was": _num(d.group(1)) if d else None,
+            "in_stock": "Out_of_stock" not in body,
+        }
+    return out
+
+
+def parse_product_page(html: str) -> dict | None:
+    i = html.find('<h1')
+    if i < 0:
+        return None
+    body = html[i:i + 6000]
+    p = _PAGE_PRICE.search(body)
+    d = _PAGE_DEL.search(body)
+    return {"price": _num(p.group(1)) if p else None,
+            "was": _num(d.group(1)) if d else None,
+            "in_stock": "Out_of_stock" not in body and "addToCart(" in body}
+
+
+def _wc_list(base, auth):
+    """כל מוצרי בית-לקוח (כל סטטוס) שמסומנים _supplier=hamilton."""
+    out, page = [], 1
+    while True:
+        r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=60, params={
+            "tag": TAG_BEIT_LAKOACH, "per_page": 100, "page": page, "status": "any"})
+        r.raise_for_status()
+        batch = r.json() or []
+        for p in batch:
+            meta = {m["key"]: m["value"] for m in p.get("meta_data") or []}
+            if meta.get("_supplier") == "hamilton" and meta.get("_hamilton_barcode"):
+                out.append((p, meta))
+        if len(batch) < 100:
+            return out
+        page += 1
+
+
+def run(alert=None, dry=False) -> dict:
+    """ריצה אחת. alert(text) — התראת טלגרם (אופציונלי)."""
+    base = os.getenv("WC_STORE_URL", "").rstrip("/")
+    auth = (os.getenv("WC_CONSUMER_KEY", ""), os.getenv("WC_CONSUMER_SECRET", ""))
+    if not (base and auth[0]):
+        return {"ok": False, "error": "no WC creds"}
+    items = _wc_list(base, auth)
+    if not items:
+        return {"ok": True, "checked": 0, "changed": []}
+
+    cards = {}
+    for origin in {f"{urlparse(m['_hamilton_url']).scheme}://{urlparse(m['_hamilton_url']).netloc}"
+                   for _, m in items if m.get("_hamilton_url")}:
+        try:
+            r = requests.get(f"{origin}/all-products", headers=UA, timeout=60)
+            if r.ok:
+                cards.update(parse_cards(r.text))
+        except Exception as e:  # noqa: BLE001
+            log.warning("hamilton all-products %s: %s", origin, e)
+
+    changed, warnings = [], []
+    for p, meta in items:
+        bc = str(meta["_hamilton_barcode"])
+        src = cards.get(bc)
+        if src is None and meta.get("_hamilton_url"):
+            try:
+                r = requests.get(meta["_hamilton_url"], headers=UA, timeout=45)
+                if r.status_code == 404:
+                    src = {"price": None, "was": None, "in_stock": False, "gone": True}
+                elif r.ok:
+                    src = parse_product_page(r.text)
+            except Exception as e:  # noqa: BLE001
+                log.warning("hamilton page %s: %s", bc, e)
+        if not src:
+            warnings.append(f"{p['name'][:45]} — לא נקרא מהמילטון ({bc})")
+            continue
+
+        upd = {}
+        want_stock = "instock" if src["in_stock"] else "outofstock"
+        if p.get("stock_status") != want_stock:
+            upd["stock_status"] = want_stock
+        price, was = src.get("price"), src.get("was")
+        if price:
+            cur = _num(p.get("sale_price")) or _num(p.get("regular_price"))
+            if cur and abs(price - cur) / cur > MAX_JUMP:
+                warnings.append(f"{p['name'][:45]} — קפיצת מחיר חשודה ₪{cur}→₪{price}, לא עודכן")
+            else:
+                reg = str(was if was and was > price else price)
+                sale = str(price) if was and was > price else ""
+                if (_num(p.get("regular_price")), _num(p.get("sale_price"))) != (_num(reg), _num(sale)):
+                    upd["regular_price"], upd["sale_price"] = reg, sale
+        if src.get("gone"):
+            warnings.append(f"{p['name'][:45]} — הדף אצל המילטון נעלם (404) → אזל")
+        if not upd:
+            continue
+        line = f"{p['name'][:50]}: " + ", ".join(
+            ([f"₪{_num(p.get('price'))}→₪{price}"] if "regular_price" in upd else [])
+            + ([("✅ חזר למלאי" if want_stock == "instock" else "⛔ אזל")] if "stock_status" in upd else []))
+        changed.append(line)
+        if not dry:
+            r = requests.put(f"{base}/wp-json/wc/v3/products/{p['id']}", auth=auth, json=upd, timeout=60)
+            if not r.ok:
+                warnings.append(f"{p['name'][:45]} — עדכון WC נכשל {r.status_code}")
+        log.info("hamilton sync %s %s", p["id"], upd)
+
+    if alert and (changed or warnings) and not dry:
+        msg = "🔄 <b>סנכרון המילטון</b>\n" + "\n".join("• " + c for c in changed)
+        if warnings:
+            msg += "\n⚠️ " + "\n⚠️ ".join(warnings)
+        try:
+            alert(msg)
+        except Exception:  # noqa: BLE001
+            pass
+    return {"ok": True, "checked": len(items), "cards": len(cards),
+            "changed": changed, "warnings": warnings}
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+    from pathlib import Path
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+        os.environ.setdefault("WC_STORE_URL", "https://greenmobile.co.il")
+    except ImportError:
+        pass
+    logging.basicConfig(level=logging.INFO)
+    print(json.dumps(run(dry="--apply" not in sys.argv), ensure_ascii=False, indent=1))

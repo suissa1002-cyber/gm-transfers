@@ -1040,6 +1040,11 @@ def register_recurring_jobs():
     # שזזה לאט (כיסאות גיימינג כבדים). קיצוץ מכסה אחרי תלונת רפי.
     scheduler.add_job(_beit_lakoach_sync_job, "interval", hours=24,
                       id="beit_lakoach_sync", max_instances=1, coalesce=True)
+    # 🔄 המילטון (בית לקוח): מחיר+מלאי כל 15 דק׳ + ריצה ראשונית דקה אחרי עלייה
+    scheduler.add_job(_hamilton_sync_job, "interval", minutes=15,
+                      id="hamilton_sync", max_instances=1, coalesce=True)
+    scheduler.add_job(_hamilton_sync_job, "date", id="hamilton_sync_initial",
+                      run_date=datetime.now() + timedelta(seconds=60))
     scheduler.add_job(_fraud_triage_job, "date", id="fraud_triage_initial",
                       run_date=datetime.now() + timedelta(seconds=90))
     # 🎫 כפתורי אישור/דחייה בטלגרם (הנפקת קודים בקופה ידנית) — רישום webhook לבוט האדמין
@@ -1655,6 +1660,13 @@ def home_refresh_now(x_admin_key: Optional[str] = Header(None)):
     """רענון ידני של דף הבית (רבי-מכר 60י'/מבצעים/חדש → עמוד 48664)."""
     _require_admin(x_admin_key)
     return _home_refresh_job()
+
+
+@app.post("/api/admin/hamilton/sync")
+def hamilton_sync_now(x_admin_key: Optional[str] = Header(None)):
+    """סנכרון ידני מחיר+מלאי מול המילטון (אותה ריצה של הג'וב כל 15 דק׳)."""
+    _require_admin(x_admin_key)
+    return _hamilton_sync_job()
 
 
 @app.post("/api/admin/special/refresh")
@@ -11481,6 +11493,21 @@ def admin_ella_lesson_del(kb_id: int, x_admin_key: Optional[str] = Header(None))
 _HEAVY_CLASS_ID = 2850          # קלאס משלוח "משלוח כבד"
 _BEIT_LAKOACH_TAG = 3630        # תג "בית לקוח" — הפצה ישירה מהיבואן (בלי איסוף)
 _PHYS_BRANCHES = {1, 2, 3, 4}   # סניפים פיזיים (5=אתר)
+
+
+def _hamilton_sync_job():
+    """🔄 מחיר+מלאי מול אתר המילטון (Anker/eufy, בהמשך mi-il) לכל מוצר עם
+    meta _supplier=hamilton. ראו hamilton_sync.py. טלגרם רק כשמשהו השתנה."""
+    try:
+        import hamilton_sync
+        res = hamilton_sync.run(alert=_tg_admin)
+        db.sales_state_set("hamilton_last_run", datetime.now().isoformat(timespec="seconds"))
+        if res.get("changed") or res.get("warnings"):
+            logger.info("hamilton_sync: %s", res)
+        return res
+    except Exception as e:  # noqa: BLE001
+        logger.warning("hamilton_sync failed: %s", e)
+        return {"ok": False, "error": str(e)}
 
 
 def _beit_lakoach_sync_job():
