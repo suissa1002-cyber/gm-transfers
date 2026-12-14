@@ -1045,6 +1045,8 @@ def register_recurring_jobs():
                       id="hamilton_sync", max_instances=1, coalesce=True)
     scheduler.add_job(_hamilton_sync_job, "date", id="hamilton_sync_initial",
                       run_date=datetime.now() + timedelta(seconds=60))
+    scheduler.add_job(_competitors_reminder_job, "cron", day_of_week="sun-thu", hour=10, minute=30,
+                      id="competitors_reminder", max_instances=1)
     scheduler.add_job(_fraud_triage_job, "date", id="fraud_triage_initial",
                       run_date=datetime.now() + timedelta(seconds=90))
     # 🎫 כפתורי אישור/דחייה בטלגרם (הנפקת קודים בקופה ידנית) — רישום webhook לבוט האדמין
@@ -1660,6 +1662,116 @@ def home_refresh_now(x_admin_key: Optional[str] = Header(None)):
     """רענון ידני של דף הבית (רבי-מכר 60י'/מבצעים/חדש → עמוד 48664)."""
     _require_admin(x_admin_key)
     return _home_refresh_job()
+
+
+# ── 💲 מחירי מתחרים (KSP / מחסני חשמל) — איסוף מהדפדפן של עובד דרך תוסף Chrome ──
+@app.get("/competitors")
+def competitors_page():
+    p = os.path.join(_static_dir, "competitors.html")
+    if os.path.exists(p):
+        return FileResponse(p, headers={"Cache-Control": "no-cache"})
+    raise HTTPException(404)
+
+
+@app.get("/api/competitors/state")
+def competitors_state(x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import competitor_prices as _cp
+    try:
+        calc = json_mod.loads(db.setting_get("cmp_last_calc") or "{}")
+    except Exception:  # noqa: BLE001
+        calc = {}
+    return {"sources": _cp.sources(), "chains": _cp.CHAINS, "fresh": _cp.freshness(),
+            "counts": {ch: len(_cp.chain_data(ch).get("items", [])) for ch in _cp.CHAINS},
+            "calc": calc, "overrides": _cp.overrides(),
+            "hamilton_last_run": db.sales_state_get("hamilton_last_run")}
+
+
+class CmpSourcesIn(BaseModel):
+    sources: list
+
+
+@app.post("/api/competitors/sources")
+def competitors_sources(body: CmpSourcesIn, x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import competitor_prices as _cp
+    u = _current_user() or {}
+    return {"sources": _cp.set_sources(body.sources, by=u.get("name") or "console")}
+
+
+class CmpOverrideIn(BaseModel):
+    wc_id: int
+    chain: str
+    value: Optional[str] = None
+
+
+@app.post("/api/competitors/override")
+def competitors_override(body: CmpOverrideIn, x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import competitor_prices as _cp
+    if body.chain not in _cp.CHAINS:
+        raise HTTPException(400, "רשת לא מוכרת")
+    u = _current_user() or {}
+    _cp.set_override(body.wc_id, body.chain, body.value, by=u.get("name") or "console")
+    import threading as _th
+    _th.Thread(target=_hamilton_sync_job, daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/api/competitors/run/start")
+def competitors_run_start(x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import competitor_prices as _cp
+    u = _current_user() or {}
+    r = _cp.start_run(by=u.get("name") or "console")
+    r["api"] = (cfg.APP_BASE_URL or "https://gm-transfers.onrender.com").rstrip("/")
+    return r
+
+
+@app.get("/api/competitors/run/{token}")
+def competitors_run_status(token: str, x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import competitor_prices as _cp
+    return _cp.run_status(token) or {}
+
+
+class CmpIngestIn(BaseModel):
+    token: str
+    source_id: str
+    items: list
+    page_url: Optional[str] = ""
+
+
+@app.post("/api/competitors/ingest")
+def competitors_ingest(body: CmpIngestIn):
+    """נקרא מתוסף ה-Chrome (בלי סיסמה) — מאומת ע"י טוקן ריצה חד-פעמי שהונפק ב-run/start."""
+    import competitor_prices as _cp
+    try:
+        r = _cp.ingest(body.token, body.source_id, body.items, body.page_url or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if r.get("done"):
+        import threading as _th
+        _th.Thread(target=_hamilton_sync_job, daemon=True).start()
+    return r
+
+
+def _competitors_reminder_job():
+    """תזכורת יומית: אם מחירי המתחרים לא נסרקו ב-20 השעות האחרונות."""
+    try:
+        import time as _t
+        import competitor_prices as _cp
+        fr = _cp.freshness()
+        old = [(_cp.CHAINS[ch], ts) for ch, ts in fr.items() if _t.time() - (ts or 0) > 20 * 3600]
+        if not old:
+            return
+        base = (cfg.APP_BASE_URL or "https://gm-transfers.onrender.com").rstrip("/")
+        _tg_admin("💲 <b>מחירי מתחרים</b> לא עודכנו היום ("
+                  + ", ".join(n for n, _ in old) + ").\n"
+                  f"לחיצה אחת: <a href=\"{base}/competitors\">סנכרן מחירי מתחרים</a> "
+                  "(מהמחשב שבו מותקן התוסף).")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("competitors reminder: %s", e)
 
 
 @app.post("/api/admin/hamilton/sync")

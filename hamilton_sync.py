@@ -17,9 +17,12 @@ fallback לדף המוצר עצמו. מעדכן ב-WC רק כשיש הבדל.
 """
 from __future__ import annotations
 
+import json
 import logging
+import math
 import os
 import re
+import time
 from urllib.parse import urlparse
 
 import requests
@@ -93,7 +96,7 @@ def _wc_list(base, auth):
         page += 1
 
 
-def run(alert=None, dry=False) -> dict:
+def run(alert=None, dry=False, use_competitors=True) -> dict:
     """ריצה אחת. alert(text) — התראת טלגרם (אופציונלי)."""
     base = os.getenv("WC_STORE_URL", "").rstrip("/")
     auth = (os.getenv("WC_CONSUMER_KEY", ""), os.getenv("WC_CONSUMER_SECRET", ""))
@@ -113,7 +116,7 @@ def run(alert=None, dry=False) -> dict:
         except Exception as e:  # noqa: BLE001
             log.warning("hamilton all-products %s: %s", origin, e)
 
-    changed, warnings = [], []
+    changed, warnings, calc = [], [], []
     for p, meta in items:
         bc = str(meta["_hamilton_barcode"])
         src = cards.get(bc)
@@ -135,13 +138,29 @@ def run(alert=None, dry=False) -> dict:
         if p.get("stock_status") != want_stock:
             upd["stock_status"] = want_stock
         price, was = src.get("price"), src.get("was")
-        if price:
+        # 💲 כלל התמחור (14/12/2026): הנמוך מבין KSP/מחסני חשמל −1%; אין אצלם → המילטון −1%.
+        # בלי GreenOS (ריצה מקומית) / בלי נתוני מתחרים → המילטון −1%.
+        tgt = {"price": math.floor(price * 0.99) if price else None, "basis": "hamilton", "chains": {}}
+        if price and use_competitors:
+            try:
+                import competitor_prices as _cp
+                tgt = _cp.target_price(p["id"], p["name"], price)
+            except Exception as e:  # noqa: BLE001
+                log.warning("competitor price %s: %s", p["id"], e)
+        calc.append({"id": p["id"], "name": p["name"], "hamilton": price, "hamilton_was": was,
+                     "target": tgt.get("price"), "basis": tgt.get("basis"),
+                     "chains": {k: {kk: v.get(kk) for kk in ("state", "price", "name", "url", "manual")}
+                                for k, v in (tgt.get("chains") or {}).items()},
+                     "in_stock": src["in_stock"]})
+        target = tgt.get("price")
+        if target:
             cur = _num(p.get("sale_price")) or _num(p.get("regular_price"))
-            if cur and abs(price - cur) / cur > MAX_JUMP:
-                warnings.append(f"{p['name'][:45]} — קפיצת מחיר חשודה ₪{cur}→₪{price}, לא עודכן")
+            if cur and abs(target - cur) / cur > MAX_JUMP:
+                warnings.append(f"{p['name'][:45]} — קפיצת מחיר חשודה ₪{cur}→₪{target}, לא עודכן (לבדוק התאמה ב-/competitors)")
             else:
-                reg = str(was if was and was > price else price)
-                sale = str(price) if was and was > price else ""
+                # מחיר מחוק = המחיר הרשמי של המילטון (המחוק שלהם אם יש), כשהמחיר שלנו נמוך ממנו
+                ref = max(x for x in (was, price) if x)
+                reg, sale = (str(ref), str(target)) if target < ref else (str(target), "")
                 if (_num(p.get("regular_price")), _num(p.get("sale_price"))) != (_num(reg), _num(sale)):
                     upd["regular_price"], upd["sale_price"] = reg, sale
         if src.get("gone"):
@@ -149,7 +168,8 @@ def run(alert=None, dry=False) -> dict:
         if not upd:
             continue
         line = f"{p['name'][:50]}: " + ", ".join(
-            ([f"₪{_num(p.get('price'))}→₪{price}"] if "regular_price" in upd else [])
+            ([f"₪{_num(p.get('price'))}→₪{target}"
+              + (" (מתחרים)" if tgt.get("basis") == "competitor" else " (המילטון −1%)")] if "regular_price" in upd else [])
             + ([("✅ חזר למלאי" if want_stock == "instock" else "⛔ אזל")] if "stock_status" in upd else []))
         changed.append(line)
         if not dry:
@@ -166,12 +186,17 @@ def run(alert=None, dry=False) -> dict:
             alert(msg)
         except Exception:  # noqa: BLE001
             pass
+    if use_competitors and not dry:
+        try:
+            import db as _db
+            _db.setting_set("cmp_last_calc", json.dumps({"ts": time.time(), "rows": calc}, ensure_ascii=False), "hamilton_sync")
+        except Exception as e:  # noqa: BLE001
+            log.warning("cmp_last_calc save: %s", e)
     return {"ok": True, "checked": len(items), "cards": len(cards),
-            "changed": changed, "warnings": warnings}
+            "changed": changed, "warnings": warnings, "calc": calc}
 
 
 if __name__ == "__main__":
-    import json
     import sys
     from pathlib import Path
     try:
@@ -181,4 +206,4 @@ if __name__ == "__main__":
     except ImportError:
         pass
     logging.basicConfig(level=logging.INFO)
-    print(json.dumps(run(dry="--apply" not in sys.argv), ensure_ascii=False, indent=1))
+    print(json.dumps(run(dry="--apply" not in sys.argv, use_competitors=False), ensure_ascii=False, indent=1))

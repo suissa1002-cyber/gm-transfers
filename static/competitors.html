@@ -1,0 +1,133 @@
+<!doctype html>
+<html dir="rtl" lang="he">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מחירי מתחרים · GreenOS</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--line:rgba(16,24,40,.1);--txt:#10151d;--txt2:#55606f;--green:#12a355;--red:#e5484d;--amber:#c07a0c;--blue:#2f6fed}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:var(--txt2);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;background:#eaeff5;color:var(--txt)}
+button.primary{background:var(--green);color:#fff;font-weight:700;font-size:16px;padding:12px 22px}
+button:disabled{opacity:.5;cursor:default}button.sm{padding:4px 10px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th{color:var(--txt2);font-weight:600;font-size:13px}
+.ok{color:var(--green);font-weight:600}.bad{color:var(--red)}.warn{color:var(--amber)}.mut{color:var(--txt2);font-size:12px}
+input,select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+input.url{width:100%;min-width:280px;direction:ltr}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eaeff5}
+.pill.c{background:rgba(18,163,85,.12);color:#0c7d41}.pill.h{background:rgba(47,111,237,.1);color:#2f6fed}
+a{color:var(--blue)}#prog div{margin:2px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>💲 מחירי מתחרים</h1>
+  <p class="sub">המחיר שלנו = הנמוך מבין KSP ומחסני חשמל פחות 1%. אם אף רשת לא מוכרת את המוצר: מחיר המילטון פחות 1%. המלאי מתעדכן לבד מול המילטון כל 15 דקות.</p>
+
+  <div class="card" id="extCard"></div>
+
+  <div class="card">
+    <div class="row">
+      <button class="primary" id="syncBtn" disabled>סנכרן מחירי מתחרים</button>
+      <span id="fresh" class="mut"></span>
+    </div>
+    <div id="prog" class="mut" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 10px">מוצרים</h3>
+    <div id="calcTs" class="mut"></div>
+    <table id="tbl"><thead><tr><th>מוצר</th><th>המילטון</th><th>KSP</th><th>מחסני חשמל</th><th>המחיר שלנו</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 6px">מקורות סריקה</h3>
+    <p class="mut" style="margin:0 0 10px">כל שורה = דף קטגוריה או חיפוש באתר הרשת. רשת או קטגוריה חדשה = שורה חדשה. כל השורות נסרקות באותה לחיצה.</p>
+    <table id="src"><thead><tr><th>רשת</th><th>תיאור</th><th>כתובת הדף</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="row" style="margin-top:10px"><button id="addSrc">+ מקור</button><button id="saveSrc">שמירה</button><span id="srcMsg" class="mut"></span></div>
+  </div>
+</main>
+<script>
+function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
+  if(k.indexOf('u:')===0){ h['X-User-Token']=k.slice(2); const d=localStorage.getItem('tr_device'); if(d) h['X-Device-Token']=d; }
+  else if(k && /^[\x00-\xFF]*$/.test(k)) h['X-Admin-Key']=k;
+  return h; }
+async function api(path, opt){ opt=opt||{}; opt.headers=gmAuthH(Object.assign({'Content-Type':'application/json'},opt.headers||{}));
+  const r=await fetch(path,opt); if(r.status===401){ document.body.innerHTML='<main><div class="card">צריך להתחבר ל-GreenOS קודם. <a href="/">לכניסה</a> ואז לחזור לכאן.</div></main>'; throw new Error('auth'); }
+  if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail||r.status); return r.json(); }
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago=ts=>{ if(!ts) return 'אף פעם'; const m=Math.round((Date.now()/1000-ts)/60); return m<60?`לפני ${m} דק׳`:m<1440?`לפני ${Math.round(m/60)} ש׳`:`לפני ${Math.round(m/1440)} ימים`; };
+let ST=null;
+
+function renderExt(){
+  const v=document.documentElement.dataset.gmPriceExt;
+  const el=document.getElementById('extCard');
+  if(v){ el.innerHTML=`<span class="ok">✓ התוסף מותקן בדפדפן הזה</span> <span class="mut">(גרסה ${esc(v)})</span>`; document.getElementById('syncBtn').disabled=false; return; }
+  el.innerHTML=`<b>התוסף לא מותקן בדפדפן הזה</b> — התקנה חד-פעמית (דקה):
+  <ol style="margin:8px 0 0;padding-right:20px">
+   <li><a href="/static/gm-price-ext.zip">להוריד את התוסף</a> ולפתוח את קובץ ה-zip (נוצרת תיקייה <code>gm-price-ext</code>).</li>
+   <li>בכרום לפתוח <code>chrome://extensions</code> ולהדליק "מצב מפתח" (Developer mode) למעלה.</li>
+   <li>ללחוץ "טעינת פריט לא ארוז" (Load unpacked) ולבחור את התיקייה <code>gm-price-ext</code>.</li>
+   <li>לרענן את הדף הזה.</li></ol>`;
+}
+
+async function load(){
+  ST=await api('/api/competitors/state');
+  document.getElementById('fresh').textContent='עדכון אחרון: '+Object.entries(ST.chains).map(([k,n])=>`${n} ${ago(ST.fresh[k])} (${ST.counts[k]} מוצרים)`).join(' · ');
+  const c=ST.calc||{}; document.getElementById('calcTs').textContent=c.ts?('חישוב אחרון '+ago(c.ts)):'';
+  const tb=document.querySelector('#tbl tbody'); tb.innerHTML='';
+  for(const r of (c.rows||[])){
+    const cell=ch=>{ const x=(r.chains||{})[ch]||{}; const ov=((ST.overrides||{})[r.id]||{})[ch];
+      let h='';
+      if(x.state==='ok') h=`<span class="ok">₪${Math.round(x.price)}</span>`;
+      else if(x.state==='oos') h=`<span class="warn">אזל (₪${Math.round(x.price)})</span>`;
+      else if(x.state==='none') h='<span class="mut">לא נמצא</span>';
+      else if(x.state==='excluded') h='<span class="mut">הוחרג ידנית</span>';
+      else h='<span class="mut">אין סריקה</span>';
+      if(x.name) h+=`<div class="mut"><a href="${esc(x.url)}" target="_blank">${esc(x.name).slice(0,60)}</a>${x.manual?' · ידני':''}</div>`;
+      h+=`<div><button class="sm" onclick="ovr(${r.id},'${ch}','none')">לא תואם</button> <button class="sm" onclick="ovrUrl(${r.id},'${ch}')">קישור ידני</button>${ov?` <button class="sm" onclick="ovr(${r.id},'${ch}',null)">אוטומטי</button>`:''}</div>`;
+      return h; };
+    const basis=r.basis==='competitor'?'<span class="pill c">מתחרים −1%</span>':r.basis==='hamilton'?'<span class="pill h">המילטון −1%</span>':'<span class="pill">ממתין לסריקה</span>';
+    tb.insertAdjacentHTML('beforeend',`<tr><td><a href="https://greenmobile.co.il/?p=${r.id}" target="_blank">${esc(r.name)}</a><div class="mut">WC ${r.id}${r.in_stock?'':' · <span class="bad">אזל אצל המילטון</span>'}</div></td>
+      <td>₪${r.hamilton??'—'}${r.hamilton_was?`<div class="mut"><s>₪${r.hamilton_was}</s></div>`:''}</td><td>${cell('ksp')}</td><td>${cell('payngo')}</td>
+      <td><b>₪${r.target??'—'}</b><div>${basis}</div></td></tr>`);
+  }
+  const sb=document.querySelector('#src tbody'); sb.innerHTML='';
+  for(const s of ST.sources) addSrcRow(s);
+}
+function addSrcRow(s){ s=s||{chain:'ksp',label:'',url:'',id:''};
+  const opts=Object.entries(ST.chains).map(([k,n])=>`<option value="${k}"${k===s.chain?' selected':''}>${esc(n)}</option>`).join('');
+  document.querySelector('#src tbody').insertAdjacentHTML('beforeend',`<tr data-id="${esc(s.id)}"><td><select>${opts}</select></td><td><input value="${esc(s.label)}"></td><td><input class="url" value="${esc(s.url)}"></td><td><button class="sm" onclick="this.closest('tr').remove()">מחיקה</button></td></tr>`); }
+document.getElementById('addSrc').onclick=()=>addSrcRow();
+document.getElementById('saveSrc').onclick=async()=>{
+  const rows=[...document.querySelectorAll('#src tbody tr')].map((tr,i)=>({id:tr.dataset.id||('src-'+Date.now()+'-'+i),chain:tr.querySelector('select').value,label:tr.querySelectorAll('input')[0].value,url:tr.querySelectorAll('input')[1].value.trim()}));
+  const r=await api('/api/competitors/sources',{method:'POST',body:JSON.stringify({sources:rows})});
+  document.getElementById('srcMsg').textContent=`נשמר (${r.sources.length} מקורות)`; ST.sources=r.sources; };
+async function ovr(id,ch,val){ await api('/api/competitors/override',{method:'POST',body:JSON.stringify({wc_id:id,chain:ch,value:val})}); setTimeout(load,4000); }
+async function ovrUrl(id,ch){ const u=prompt('הדבק את כתובת דף המוצר אצל הרשת (כפי שמופיע בסריקה):'); if(u) ovr(id,ch,u.trim()); }
+
+document.getElementById('syncBtn').onclick=async()=>{
+  const b=document.getElementById('syncBtn'); b.disabled=true; const pr=document.getElementById('prog');
+  const run=await api('/api/competitors/run/start',{method:'POST'});
+  window.postMessage({type:'gm-cmp-start',token:run.token,api:run.api,sources:run.sources},'*');
+  pr.innerHTML='נפתחות לשוניות ברקע לכל מקור… (אפשר להמשיך לעבוד)';
+  const t0=Date.now();
+  const poll=async()=>{
+    const st=await api('/api/competitors/run/'+run.token);
+    pr.innerHTML=run.sources.map(s=>{const g=(st.got||{})[s.id]; return `<div>${g?'✓':'⏳'} ${esc(s.label)}${g?` — ${g.n} מוצרים`:''}</div>`;}).join('');
+    const done=run.sources.every(s=>(st.got||{})[s.id]);
+    if(done){ pr.insertAdjacentHTML('beforeend','<div class="ok">הכול נקלט — מעדכן מחירים באתר…</div>'); setTimeout(()=>{load(); b.disabled=false;},25000); return; }
+    if(Date.now()-t0>150000){ pr.insertAdjacentHTML('beforeend','<div class="bad">חלק מהמקורות לא דיווחו. בדוק שהדף נפתח כרגיל (לפעמים האתר מבקש אימות — לפתוח אותו ידנית פעם אחת) ולנסות שוב.</div>'); b.disabled=false; if(Object.keys(st.got||{}).length) setTimeout(load,25000); return; }
+    setTimeout(poll,3000); };
+  setTimeout(poll,3000);
+};
+setTimeout(renderExt,300);
+load().catch(e=>console.warn(e));
+</script>
+</body>
+</html>
