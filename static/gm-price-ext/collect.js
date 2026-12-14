@@ -50,18 +50,24 @@
   }
 
   async function payngo() {
-    const seen = new Set(); const out = [];
-    const add = (arr) => { let n = 0; for (const x of arr) if (!seen.has(x.url || x.name)) { seen.add(x.url || x.name); out.push(x); n++; } return n; };
-    add(parseMagento(document));
-    for (let p = 2; p <= 30; p++) {
-      const u = new URL(location.href); u.searchParams.set("p", p);
-      const r = await fetch(u.toString(), {credentials: "include"});
-      if (!r.ok) break;
-      const doc = new DOMParser().parseFromString(await r.text(), "text/html");
-      if (!add(parseMagento(doc))) break;
-      await sleep(500);
+    // תוצאות החיפוש של מחסני חשמל (Fast Simon) מוצגות בתוך shadow DOM של #fast-simon-serp-app
+    const root = () => (document.querySelector("#fast-simon-serp-app") || {}).shadowRoot;
+    const cards = () => { const r = root(); return r ? [...r.querySelectorAll(".fs-results-product-card")] : []; };
+    for (let i = 0; i < 30 && !cards().length; i++) await sleep(500);
+    let prev = -1;                                   // גלילה עד שלא נטענים עוד מוצרים
+    for (let i = 0; i < 15 && cards().length !== prev; i++) {
+      prev = cards().length; window.scrollTo(0, document.body.scrollHeight); await sleep(1200);
     }
-    return out;
+    window.scrollTo(0, 0);
+    const out = cards().map((c) => {
+      const a = c.querySelector("a[href]");
+      const st = (c.querySelector("[class*=stock]") || {}).textContent || "";
+      return {name: (c.querySelector(".fs-product-title") || {}).textContent?.trim(),
+              price: num((c.querySelector(".fs-serp-price, .price") || {}).textContent),
+              url: a ? a.href.split("?")[0] : "",
+              oos: /out of stock|אזל|לא במלאי/i.test(st)};
+    }).filter((x) => x.name && x.price);
+    return out.length ? out : parseMagento(document);
   }
 
   function genericDom() {

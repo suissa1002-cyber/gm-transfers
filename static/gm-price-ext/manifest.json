@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GreenOS – מחירי מתחרים",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "איסוף מחירים מ-KSP ומחסני חשמל לפי לחיצה ב-GreenOS (/competitors). פועל רק כשמשתמש לוחץ 'סנכרן'.",
   "permissions": ["tabs", "storage"],
   "host_permissions": [

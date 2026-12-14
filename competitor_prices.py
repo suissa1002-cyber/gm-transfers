@@ -28,15 +28,15 @@ import db
 
 CHAINS = {"ksp": "KSP", "payngo": "מחסני חשמל"}
 DEFAULT_SOURCES = [
-    {"id": "ksp-eufy", "chain": "ksp", "label": "KSP · eufy",
-     "url": "https://ksp.co.il/web/search/?q=eufy"},
+    {"id": "ksp-eufy", "chain": "ksp", "label": "KSP · שואבים רובוטיים",
+     "url": "https://ksp.co.il/web/search?q=%D7%A9%D7%95%D7%90%D7%91%20%D7%A8%D7%95%D7%91%D7%95%D7%98%D7%99"},
     {"id": "payngo-eufy", "chain": "payngo", "label": "מחסני חשמל · eufy",
      "url": "https://www.payngo.co.il/catalogsearch/result/?q=eufy"},
 ]
 DISCOUNT = 0.01
 SANITY = (0.5, 1.6)   # התאמה שמחירה מחוץ ל-50%–160% ממחיר המילטון = כנראה מוצר אחר (אביזר/באנדל)
 _ACCESSORY = ("אביזר", "ערכת", "ערכה ל", "מברשת", "שקית", "מסנן", "פילטר", "מטלית", "מטליות",
-              "נוזל", "kit", "bag", "filter", "brush", "mop pad", "replacement", "חלקי", "כיסוי")
+              "נוזל", "קפסול", "kit", "bag", "filter", "brush", "mop pad", "replacement", "חלקי", "כיסוי")
 _QUAL = ("pro", "max", "plus", "ultra", "lite", "mini", "se")
 _BRANDS = ("eufy", "anker", "xiaomi", "roborock", "dreame", "samsung")
 
@@ -54,8 +54,15 @@ def _jset(key, val, by="cmp"):
     db.setting_set(key, json.dumps(val, ensure_ascii=False), by)
 
 
+_OLD_DEFAULT_URLS = {"https://ksp.co.il/web/search/?q=eufy"}
+
+
 def sources() -> list:
     s = _jget("cmp_sources", None)
+    if s and any(x.get("url") in _OLD_DEFAULT_URLS for x in s):
+        # 14/12: חיפוש "eufy" ב-KSP מחזיר רק מצלמות (16 תוצאות) → חיפוש "שואב רובוטי" (62, כל המותגים)
+        s = [x for x in s if x.get("url") not in _OLD_DEFAULT_URLS] + [DEFAULT_SOURCES[0]]
+        _jset("cmp_sources", s)
     if s is None:
         _jset("cmp_sources", DEFAULT_SOURCES)
         s = DEFAULT_SOURCES
