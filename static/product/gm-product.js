@@ -415,7 +415,7 @@
   /* באדג'ים בעמוד המוצר (החליף את סניפט #42987): לפי product_tag + "יבואן רשמי"
      לפי id. נטענים מ-Store API (שמחזיר tags) ומוזרקים כאוברליי על התמונה הראשית.
      ⚠️ מקביל ל-build_category_data.py::_badges — לשמור מסונכרן. */
-  var GM_TAG_BADGES = { 3513: ['preorder', 'מכירה מוקדמת'], 3515: ['instock', 'זמין במלאי'], 3514: ['gifts', 'מתנה ברכישה'], 3856: ['new', 'חדש'] };
+  var GM_TAG_BADGES = { 3513: ['preorder', 'מכירה מוקדמת'], 3515: ['instock', 'זמין במלאי'], 3514: ['gifts', 'מתנה ברכישה'] };
   var GM_IMPORTER_IDS = [43268];
   function gmRenderBadges(d) {
     try {

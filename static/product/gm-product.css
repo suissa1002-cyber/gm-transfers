@@ -191,7 +191,6 @@ body.gm-product-new{overflow-anchor:none;}
 .gm-pdp-badges .badge.gifts{background:#7c3aed;}
 .gm-pdp-badges .badge.preorder{background:#2563eb;}
 .gm-pdp-badges .badge.instock{background:#149c40;}
-.gm-pdp-badges .badge.new{background:#149c40;}
 .gm-pdp-badges .badge.importer{background:#374151;}
 @media (max-width:768px){.gm-pdp-badges{top:8px;right:8px;gap:5px;}.gm-pdp-badges .badge{font-size:.72rem;padding:3px 10px;}}
 .cthumbs{display:flex;gap:10px;flex-wrap:wrap;}
