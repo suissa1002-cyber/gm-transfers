@@ -1699,6 +1699,37 @@ def competitors_sources(body: CmpSourcesIn, x_admin_key: Optional[str] = Header(
     return {"sources": _cp.set_sources(body.sources, by=u.get("name") or "console")}
 
 
+class CmpApproveIn(BaseModel):
+    wc_id: int
+    price: float
+
+
+@app.post("/api/competitors/approve")
+def competitors_approve(body: CmpApproveIn, x_admin_key: Optional[str] = Header(None)):
+    """אישור ידני של מחיר שנעצר בהגנת הקפיצה (40%). נשמר לפי מוצר+מחיר — אם המחיר
+    המחושב ישתנה שוב, ההגנה חוזרת לפעול. מפעיל סנכרון מיד."""
+    _require_admin(x_admin_key)
+    try:
+        ap = json_mod.loads(db.setting_get("cmp_approved") or "{}")
+    except Exception:  # noqa: BLE001
+        ap = {}
+    ap[str(body.wc_id)] = body.price
+    u = _current_user() or {}
+    db.setting_set("cmp_approved", json_mod.dumps(ap), u.get("name") or "console")
+    import threading as _th
+    _th.Thread(target=_hamilton_sync_job, daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/api/competitors/recalc")
+def competitors_recalc(x_admin_key: Optional[str] = Header(None)):
+    """חישוב מחדש גם כשחלק מהמקורות לא דיווחו (הסנכרון האוטומטי רץ רק כשכולם דיווחו)."""
+    _require_admin(x_admin_key)
+    import threading as _th
+    _th.Thread(target=_hamilton_sync_job, daemon=True).start()
+    return {"ok": True}
+
+
 class CmpOverrideIn(BaseModel):
     wc_id: int
     chain: str

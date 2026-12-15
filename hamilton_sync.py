@@ -148,6 +148,12 @@ def run(alert=None, dry=False, use_competitors=True, pos_stock=None) -> dict:
             log.warning("hamilton all-products %s: %s", origin, e)
 
     changed, warnings, calc = [], [], []
+    approved = {}
+    try:
+        import db as _db0
+        approved = {k: float(v) for k, v in json.loads(_db0.setting_get("cmp_approved") or "{}").items()}
+    except Exception:  # noqa: BLE001
+        pass
     for p, meta in items:
         bc = str(meta["_hamilton_barcode"])
         src = cards.get(bc)
@@ -202,9 +208,24 @@ def run(alert=None, dry=False, use_competitors=True, pos_stock=None) -> dict:
                                 for k, v in (tgt.get("chains") or {}).items()},
                      "in_stock": src["in_stock"]})
         target = tgt.get("price")
+        # 🚨 התראות חריגות לעמוד /competitors (אסי 15/12/2026): פופ-אפ עם אישור/"לא תואם"
+        alerts = []
+        if target and price and tgt.get("basis") == "competitor":
+            r_ = target / price
+            if r_ < 0.75:
+                alerts.append({"kind": "cheap", "text": f"המתחרה זול ב-{round((1 - r_) * 100)}% מהמילטון — אולי מוצר אחר"})
+            elif r_ > 1.02:
+                alerts.append({"kind": "dear", "text": f"המחיר שלנו יעלה מעל המילטון (₪{target} מול ₪{price}) — לבדוק התאמה"})
+        blocked = False
         if target:
             cur = _num(p.get("sale_price")) or _num(p.get("regular_price"))
-            if cur and abs(target - cur) / cur > MAX_JUMP:
+            if cur and abs(target - cur) / cur > MAX_JUMP and approved.get(str(p["id"])) != target:
+                blocked = True
+                alerts.append({"kind": "blocked", "text": f"קפיצת מחיר ₪{cur}→₪{target} נעצרה — לא עודכן עד אישור"})
+        calc[-1]["alerts"] = alerts
+        calc[-1]["current"] = _num(p.get("sale_price")) or _num(p.get("regular_price"))
+        if target:
+            if blocked:
                 warnings.append(f"{p['name'][:45]} — קפיצת מחיר חשודה ₪{cur}→₪{target}, לא עודכן (לבדוק התאמה ב-/competitors)")
             else:
                 # מחיר מחוק = המחיר הרשמי של המילטון (המחוק שלהם אם יש), כשהמחיר שלנו נמוך ממנו

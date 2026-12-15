@@ -22,9 +22,15 @@ input.url{width:100%;min-width:280px;direction:ltr}
 .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eaeff5}
 .pill.c{background:rgba(18,163,85,.12);color:#0c7d41}.pill.h{background:rgba(47,111,237,.1);color:#2f6fed}
 a{color:var(--blue)}#prog div{margin:2px 0}
+tr.alert td{background:rgba(229,72,77,.06)}.al{color:var(--red);font-size:12px;font-weight:600;margin-top:3px}
+#alBack{position:fixed;inset:0;background:rgba(16,21,29,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 12px;overflow:auto}
+#alBox{background:#fff;border-radius:16px;max-width:720px;width:100%;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+#alBox h2{margin:0 0 4px;font-size:19px}.alItem{border:1px solid rgba(229,72,77,.35);background:rgba(229,72,77,.05);border-radius:12px;padding:10px 12px;margin:10px 0}
+.alItem .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}button.ok2{background:var(--green);color:#fff}button.no{background:var(--red);color:#fff}
 </style>
 </head>
 <body>
+<div id="alBack"><div id="alBox"><h2>🚨 מחירים חריגים</h2><div class="mut">כל פריט: אם ההתאמה נכונה — "המחיר נכון"; אם זה מוצר אחר — "לא תואם" ברשת המתאימה.</div><div id="alList"></div><div class="row" style="justify-content:flex-end"><button onclick="closeAl()">סגור</button></div></div></div>
 <main>
   <h1>💲 מחירי מתחרים</h1>
   <p class="sub">המחיר שלנו = הנמוך מבין KSP ומחסני חשמל פחות 1%. אם אף רשת לא מוכרת את המוצר: מחיר המילטון פחות 1%. המלאי מתעדכן לבד מול המילטון כל 15 דקות.</p>
@@ -93,10 +99,12 @@ async function load(){
       h+=`<div><button class="sm" onclick="ovr(${r.id},'${ch}','none')">לא תואם</button> <button class="sm" onclick="ovrUrl(${r.id},'${ch}')">קישור ידני</button>${ov?` <button class="sm" onclick="ovr(${r.id},'${ch}',null)">אוטומטי</button>`:''}</div>`;
       return h; };
     const basis=r.basis==='competitor'?'<span class="pill c">מתחרים −1%</span>':r.basis==='hamilton'?'<span class="pill h">המילטון −1%</span>':'<span class="pill">ממתין לסריקה</span>';
-    tb.insertAdjacentHTML('beforeend',`<tr><td><a href="https://greenmobile.co.il/?p=${r.id}" target="_blank">${esc(r.name)}</a><div class="mut">WC ${r.id}${r.in_stock?'':' · <span class="bad">אזל אצל המילטון</span>'}</div></td>
+    const al=(r.alerts||[]);
+    tb.insertAdjacentHTML('beforeend',`<tr class="${al.length?'alert':''}"><td><a href="https://greenmobile.co.il/?p=${r.id}" target="_blank">${esc(r.name)}</a><div class="mut">WC ${r.id}${r.in_stock?'':' · <span class="bad">אזל אצל המילטון</span>'}</div>${al.map(a=>`<div class="al">🚨 ${esc(a.text)}</div>`).join('')}</td>
       <td>₪${r.hamilton??'—'}${r.hamilton_was?`<div class="mut"><s>₪${r.hamilton_was}</s></div>`:''}</td><td>${cell('ksp')}</td><td>${cell('payngo')}</td>
       <td><b>₪${r.target??'—'}</b><div>${basis}</div></td></tr>`);
   }
+  showAlerts(c);
   const sb=document.querySelector('#src tbody'); sb.innerHTML='';
   for(const s of ST.sources) addSrcRow(s);
 }
@@ -108,6 +116,42 @@ document.getElementById('saveSrc').onclick=async()=>{
   const rows=[...document.querySelectorAll('#src tbody tr')].map((tr,i)=>({id:tr.dataset.id||('src-'+Date.now()+'-'+i),chain:tr.querySelector('select').value,label:tr.querySelectorAll('input')[0].value,url:tr.querySelectorAll('input')[1].value.trim()}));
   const r=await api('/api/competitors/sources',{method:'POST',body:JSON.stringify({sources:rows})});
   document.getElementById('srcMsg').textContent=`נשמר (${r.sources.length} מקורות)`; ST.sources=r.sources; };
+/* 🚨 התראות חריגים (אסי 15/12/2026): פופ-אפ + התראת דפדפן. "המחיר נכון" נזכר לפי מוצר+מחיר
+   (localStorage), אז אותה חריגה לא קופצת שוב; מחיר שנעצר בהגנת הקפיצה מאושר גם בשרת. */
+const ACK_KEY='cmp_ack_v1';
+const acks=()=>{try{return JSON.parse(localStorage.getItem(ACK_KEY)||'{}')}catch(e){return {}}};
+const akey=r=>r.id+':'+r.target;
+let AL=[];
+function showAlerts(c){
+  const A=acks();
+  AL=(c.rows||[]).filter(r=>(r.alerts||[]).length && !A[akey(r)]);
+  if(!AL.length){ closeAl(); return; }
+  document.getElementById('alList').innerHTML=AL.map(r=>{
+    const ch=Object.entries(r.chains||{}).filter(([k,x])=>x.state==='ok');
+    const blocked=(r.alerts||[]).some(a=>a.kind==='blocked');
+    return `<div class="alItem"><b>${esc(r.name)}</b> <span class="mut">WC ${r.id}</span>
+      ${(r.alerts||[]).map(a=>`<div class="al">🚨 ${esc(a.text)}</div>`).join('')}
+      <div class="mut" style="margin-top:4px">המילטון ₪${r.hamilton??'—'} · אצלנו כרגע ₪${r.current??'—'} · מחושב ₪${r.target??'—'}</div>
+      ${ch.map(([k,x])=>`<div class="mut">${esc(ST.chains[k])}: ₪${Math.round(x.price)} — <a href="${esc(x.url)}" target="_blank">${esc((x.name||'').slice(0,70))}</a></div>`).join('')}
+      <div class="acts"><button class="sm ok2" onclick="ackAl(${r.id},${r.target},${blocked})">${blocked?'המחיר נכון — לעדכן לאתר':'המחיר נכון'}</button>
+      ${ch.map(([k])=>`<button class="sm no" onclick="noMatch(${r.id},'${k}')">לא תואם ב${esc(ST.chains[k])}</button>`).join('')}</div></div>`;}).join('');
+  document.getElementById('alBack').style.display='flex';
+  const sig=AL.map(akey).join(',');
+  if(sig!==sessionStorage.getItem('cmp_al_sig')){
+    sessionStorage.setItem('cmp_al_sig',sig);
+    try{ if('Notification' in window){ const n=()=>new Notification('🚨 '+AL.length+' מחירים חריגים',{body:AL.map(r=>r.name.slice(0,40)).join('\n')});
+      if(Notification.permission==='granted') n(); else if(Notification.permission!=='denied') Notification.requestPermission().then(p=>p==='granted'&&n()); } }catch(e){}
+  }
+}
+function closeAl(){ document.getElementById('alBack').style.display='none'; }
+async function ackAl(id,price,blocked){
+  const A=acks(); A[id+':'+price]=Date.now(); localStorage.setItem(ACK_KEY,JSON.stringify(A));
+  if(blocked) await api('/api/competitors/approve',{method:'POST',body:JSON.stringify({wc_id:id,price:price})});
+  AL=AL.filter(r=>r.id!==id); if(!AL.length) closeAl(); else showAlerts({rows:AL});
+  if(blocked) setTimeout(load,6000);
+}
+async function noMatch(id,ch){ await ovr(id,ch,'none'); AL=AL.filter(r=>r.id!==id); if(!AL.length) closeAl(); else showAlerts({rows:AL}); }
+document.getElementById('alBack').addEventListener('click',e=>{ if(e.target.id==='alBack') closeAl(); });
 async function ovr(id,ch,val){ await api('/api/competitors/override',{method:'POST',body:JSON.stringify({wc_id:id,chain:ch,value:val})}); setTimeout(load,4000); }
 async function ovrUrl(id,ch){ const u=prompt('הדבק את כתובת דף המוצר אצל הרשת (כפי שמופיע בסריקה):'); if(u) ovr(id,ch,u.trim()); }
 
@@ -122,12 +166,13 @@ document.getElementById('syncBtn').onclick=async()=>{
     pr.innerHTML=run.sources.map(s=>{const g=(st.got||{})[s.id]; return `<div>${g?'✓':'⏳'} ${esc(s.label)}${g?` — ${g.n} מוצרים`:''}</div>`;}).join('');
     const done=run.sources.every(s=>(st.got||{})[s.id]);
     if(done){ pr.insertAdjacentHTML('beforeend','<div class="ok">הכול נקלט — מעדכן מחירים באתר…</div>'); setTimeout(()=>{load(); b.disabled=false;},25000); return; }
-    if(Date.now()-t0>150000){ pr.insertAdjacentHTML('beforeend','<div class="bad">חלק מהמקורות לא דיווחו. בדוק שהדף נפתח כרגיל (לפעמים האתר מבקש אימות — לפתוח אותו ידנית פעם אחת) ולנסות שוב.</div>'); b.disabled=false; if(Object.keys(st.got||{}).length) setTimeout(load,25000); return; }
+    if(Date.now()-t0>150000){ pr.insertAdjacentHTML('beforeend','<div class="bad">חלק מהמקורות לא דיווחו. בדוק שהדף נפתח כרגיל (לפעמים האתר מבקש אימות — לפתוח אותו ידנית פעם אחת) ולנסות שוב.</div>'); b.disabled=false; if(Object.keys(st.got||{}).length){ pr.insertAdjacentHTML('beforeend','<div class="warn">מחשב מחירים לפי המקורות שכן נקלטו…</div>'); api('/api/competitors/recalc',{method:'POST'}); setTimeout(load,25000); } return; }
     setTimeout(poll,3000); };
   setTimeout(poll,3000);
 };
 setTimeout(renderExt,300);
 load().catch(e=>console.warn(e));
+setInterval(()=>load().catch(()=>{}),5*60*1000);   // חישוב חדש כל 15 דק׳ (המילטון) → התראה גם בלי רענון
 </script>
 </body>
 </html>
