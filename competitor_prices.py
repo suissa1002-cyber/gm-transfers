@@ -39,6 +39,10 @@ _ACCESSORY = ("אביזר", "ערכת", "ערכה ל", "מברשת", "שקית",
               "נוזל", "קפסול", "kit", "bag", "filter", "brush", "mop pad", "replacement", "חלקי", "כיסוי")
 _QUAL = ("pro", "max", "plus", "ultra", "lite", "mini", "se")
 _BRANDS = ("eufy", "anker", "xiaomi", "roborock", "dreame", "samsung")
+# סוללות גיבוי (15/12): שם הסדרה אצלם ≠ אצלנו → מוצר אחר (Zolo 30W ≠ Anker 323); ומאפיין ייחודי אצלנו
+# חייב להופיע אצלם (MagGo+Apple Watch A1657 הותאם ל-Nano 45W כי רק "10000mah" היה טוקן-דגם).
+_LINES = ("zolo", "nano", "maggo", "prime", "powercore", "slim", "323", "335")
+_MUST = ("watch", "qi2", "magsafe")
 
 
 # ── אחסון ─────────────────────────────────────────────────────────
@@ -172,6 +176,16 @@ def match_candidates(our_name: str, items: list, ref_price: float | None) -> lis
         if brand and not (brand & th) and not ({"eufy", "anker"} & brand and {"eufy", "anker"} & th):
             continue
         if {t for t in th if t in _QUAL} != qual:
+            continue
+        if {t for t in th if t in _LINES} - ours:
+            continue
+        if {t for t in ours if t in _MUST} ^ {t for t in th if t in _MUST}:
+            continue                                   # אלחוטי/שעון אצל אחד בלבד = מוצר אחר
+        if {t for t in ours if t in _LINES and t.isdigit()} - th:
+            continue                                   # 323/335 = מספר דגם, חובה גם אצלם
+        ow = {t for t in ours if re.fullmatch(r"\d+(\.\d+)?w", t)}
+        tw = {t for t in th if re.fullmatch(r"\d+(\.\d+)?w", t)}
+        if ow and tw and not (ow & tw):
             continue
         low = it["name"].lower()
         if any(a in low for a in _ACCESSORY):
