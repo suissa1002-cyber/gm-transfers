@@ -79,25 +79,54 @@ def parse_product_page(html: str) -> dict | None:
             "in_stock": "Out_of_stock" not in body and "addToCart(" in body}
 
 
+def _known_ids() -> list:
+    try:
+        import db as _db
+        return [int(x) for x in json.loads(_db.setting_get("hamilton_ids") or "[]")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _save_known_ids(ids):
+    try:
+        import db as _db
+        _db.setting_set("hamilton_ids", json.dumps(sorted(set(ids))), "hamilton_sync")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _wc_list(base, auth):
-    """כל מוצרי בית-לקוח (כל סטטוס) שמסומנים _supplier=hamilton."""
-    out, page = [], 1
+    """כל מוצרי המילטון (כל סטטוס) שמסומנים _supplier=hamilton: המתויגים 'בית לקוח'
+    + מי שהתג הוסר ממנו כי יש לנו מלאי בקופה (נשמרים ב-hamilton_ids, אחרת היו נעלמים)."""
+    out, seen, page = [], set(), 1
+    def _take(batch):
+        for p in batch:
+            meta = {m["key"]: m["value"] for m in p.get("meta_data") or []}
+            if p["id"] not in seen and meta.get("_supplier") == "hamilton" and meta.get("_hamilton_barcode"):
+                seen.add(p["id"]); out.append((p, meta))
     while True:
         r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=60, params={
             "tag": TAG_BEIT_LAKOACH, "per_page": 100, "page": page, "status": "any"})
         r.raise_for_status()
         batch = r.json() or []
-        for p in batch:
-            meta = {m["key"]: m["value"] for m in p.get("meta_data") or []}
-            if meta.get("_supplier") == "hamilton" and meta.get("_hamilton_barcode"):
-                out.append((p, meta))
+        _take(batch)
         if len(batch) < 100:
-            return out
+            break
         page += 1
+    extra = [i for i in _known_ids() if i not in seen]
+    for i in range(0, len(extra), 100):
+        r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=60, params={
+            "include": ",".join(map(str, extra[i:i + 100])), "per_page": 100, "status": "any"})
+        if r.ok:
+            _take(r.json() or [])
+    return out
 
 
-def run(alert=None, dry=False, use_competitors=True) -> dict:
-    """ריצה אחת. alert(text) — התראת טלגרם (אופציונלי)."""
+def run(alert=None, dry=False, use_competitors=True, pos_stock=None) -> dict:
+    """ריצה אחת. alert(text) — התראת טלגרם (אופציונלי).
+    pos_stock(sku) → כמות בסניפים הפיזיים (או None אם לא ידוע). כלל אסי 15/12/2026:
+    יש לנו מלאי בקופה → מוצר רגיל (התג 'בית לקוח' מוסר → איסוף+אקספרס חוזרים, המלאי
+    שלנו קובע); אזל אצלנו → חוזר להיות בית לקוח (תג + מלאי לפי המילטון)."""
     base = os.getenv("WC_STORE_URL", "").rstrip("/")
     auth = (os.getenv("WC_CONSUMER_KEY", ""), os.getenv("WC_CONSUMER_SECRET", ""))
     if not (base and auth[0]):
@@ -105,6 +134,8 @@ def run(alert=None, dry=False, use_competitors=True) -> dict:
     items = _wc_list(base, auth)
     if not items:
         return {"ok": True, "checked": 0, "changed": []}
+    if not dry:
+        _save_known_ids([p["id"] for p, _ in items] + _known_ids())
 
     cards = {}
     for origin in {f"{urlparse(m['_hamilton_url']).scheme}://{urlparse(m['_hamilton_url']).netloc}"
@@ -134,7 +165,25 @@ def run(alert=None, dry=False, use_competitors=True) -> dict:
             continue
 
         upd = {}
-        want_stock = "instock" if src["in_stock"] else "outofstock"
+        tags = [t["id"] for t in (p.get("tags") or [])]
+        tagged = TAG_BEIT_LAKOACH in tags
+        ours = None                                  # כמות בקופה שלנו (None = לא מקושר/לא ידוע)
+        if pos_stock and (p.get("sku") or "").strip():
+            try:
+                ours = pos_stock(p["sku"].strip())
+            except Exception as e:  # noqa: BLE001
+                log.warning("pos stock %s: %s", p["sku"], e)
+        own_line = None
+        if ours is not None and ours > 0:
+            want_stock = "instock"
+            if tagged:
+                upd["tags"] = [{"id": t} for t in tags if t != TAG_BEIT_LAKOACH]
+                own_line = f"🏬 יש מלאי בקופה ({int(ours)}) → מוצר רגיל (איסוף+אקספרס)"
+        else:
+            want_stock = "instock" if src["in_stock"] else "outofstock"
+            if ours is not None and not tagged:
+                upd["tags"] = [{"id": t} for t in tags] + [{"id": TAG_BEIT_LAKOACH}]
+                own_line = "📦 אזל בקופה → בית לקוח (משלוח רגיל ממלאי המילטון)"
         if p.get("stock_status") != want_stock:
             upd["stock_status"] = want_stock
         price, was = src.get("price"), src.get("was")
@@ -170,7 +219,8 @@ def run(alert=None, dry=False, use_competitors=True) -> dict:
         line = f"{p['name'][:50]}: " + ", ".join(
             ([f"₪{_num(p.get('price'))}→₪{target}"
               + (" (מתחרים)" if tgt.get("basis") == "competitor" else " (המילטון −1%)")] if "regular_price" in upd else [])
-            + ([("✅ חזר למלאי" if want_stock == "instock" else "⛔ אזל")] if "stock_status" in upd else []))
+            + ([("✅ חזר למלאי" if want_stock == "instock" else "⛔ אזל")] if "stock_status" in upd else [])
+            + ([own_line] if own_line else []))
         changed.append(line)
         if not dry:
             r = requests.put(f"{base}/wp-json/wc/v3/products/{p['id']}", auth=auth, json=upd, timeout=60)

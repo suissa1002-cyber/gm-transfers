@@ -11612,11 +11612,16 @@ def _hamilton_sync_job():
     meta _supplier=hamilton. ראו hamilton_sync.py. טלגרם רק כשמשהו השתנה."""
     try:
         import hamilton_sync
-        res = hamilton_sync.run(alert=_tg_admin)
+        no = poller.client()
+
+        def _pos_qty(sku):
+            st = no.get_product_stock(sku) or {}
+            return sum((st.get(b) or 0) for b in _PHYS_BRANCHES)
+        res = hamilton_sync.run(alert=_tg_admin, pos_stock=_pos_qty)
         db.sales_state_set("hamilton_last_run", datetime.now().isoformat(timespec="seconds"))
         if res.get("changed") or res.get("warnings"):
             logger.info("hamilton_sync: %s", res)
-        if any(("אזל" in c or "חזר למלאי" in c) for c in res.get("changed") or []):
+        if any(("אזל" in c or "חזר למלאי" in c or "בקופה" in c) for c in res.get("changed") or []):
             _catalog_mark_dirty()   # שינוי מלאי לא עובר בסניפט המחיר → עמודי הקטגוריה האפויים לא ידעו
         return res
     except Exception as e:  # noqa: BLE001
@@ -15389,6 +15394,7 @@ def _orders_payload(page, status, search, after, before, express):
             "cargo": bool(meta.get("cslfw_shipping")),
             "cargo_status": _cargo_status(meta, (o.get("billing") or {}).get("email") or ""),
             "importer_delivery": bool(meta.get("greenos_importer_delivery")),
+            "importer_stock": meta.get("greenos_importer_stock") or "",
         })
     if express:               # רק הזמנות אקספרס (מכל הסטטוסים, מתוך 100 האחרונות)
         out = [o for o in out if (o.get("ship_tag") or "").startswith("express")]
@@ -15689,6 +15695,8 @@ def admin_order_detail(oid: int, x_admin_key: Optional[str] = Header(None)):
                    "total": li.get("total"), "sku": _li_sku(li),
                    "img": (li.get("image") or {}).get("src") or "",
                    "line_id": li.get("id"),
+                   "imp": next((str(x.get("value")) for x in (li.get("meta_data") or [])
+                                if x.get("key") == "_gm_importer_stock"), ""),
                    "attrs": _li_attrs(li)}
                   for li in (o.get("line_items") or [])],
         "swap": _order_swap_ctx(o),
@@ -15697,6 +15705,7 @@ def admin_order_detail(oid: int, x_admin_key: Optional[str] = Header(None)):
         "cargo": meta.get("cslfw_shipping") or None,
         "cargo_status": _cargo_status(meta, (o.get("billing") or {}).get("email") or ""),
         "importer_delivery": bool(meta.get("greenos_importer_delivery")),
+        "importer_stock": meta.get("greenos_importer_stock") or "",
         "notes": notes,
         "admin_url": f"{base}/wp-admin/post.php?post={oid}&action=edit",
     }

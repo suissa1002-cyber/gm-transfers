@@ -11255,6 +11255,15 @@ function ordFlagIcons(o,sz){
 }
 // תג סטטוס משלוח חי מ-Cargo (במחסן / הועבר לשליח / בדרך ללקוח / בוצע). הסטטוס גלוי, מספר המעקב בטולטיפ.
 // תג הפצה ישירה מהיבואן לבית הלקוח (dropship) — מוצג לצד הסטטוס, כמו תג Cargo
+/* 📦 מלאי יבואן (אסי 15/12/2026): הפריט לא מהמלאי שלנו — נשלח מהיבואן (המילטון וכו׳)
+   או אלינו ומשם ללקוח. משלוח רגיל בלבד (בלי אקספרס/איסוף). נקבע באתר ברגע ההזמנה. */
+const IMP_SUP={hamilton:'המילטון',importer:'יבואן'};
+function impStockTag(v){
+  if(!v) return '';
+  const [sup,heavy]=String(v).split('|');
+  const lbl=(heavy?'משלוח כבד':'משלוח רגיל')+' · מלאי יבואן';
+  return `<span class="ord-st" title="${escW(lbl)} (${escW(IMP_SUP[sup]||sup)}) — לא מהמלאי שלנו, להזמין מהיבואן" style="color:#b45309;border-color:#b4530955;background:#b4530912;display:inline-flex;align-items:center;gap:4px">${ico('truck',12)} ${escW(lbl)}</span>`;
+}
 function impDeliveryTag(on){
   if(!on) return '';
   return `<span class="ord-st" title="הפצה ישירה מהיבואן לבית הלקוח (dropship) — אין משלוח Cargo שלנו" style="color:#7c3aed;border-color:#7c3aed55;background:#7c3aed12;display:inline-flex;align-items:center;gap:4px">${ico('truck',12)} יבואן→לקוח</span>`;
@@ -11500,13 +11509,13 @@ function wcoListHTML(){
         ${orderThumbs(o)}
         <span class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escW(o.items||'')}${o.items_n>1?` <b>(${o.items_n})</b>`:''}</span></div></td>
       <td style="white-space:nowrap"><b>${o.currency}${Number(o.total).toLocaleString('he-IL')}</b></td>
-      <td><div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">${ordTag(o.status)}${impDeliveryTag(o.importer_delivery)}${cargoStTag(o.cargo_status)}${ordFlagIcons(o,16)}</div></td>
+      <td><div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">${ordTag(o.status)}${impDeliveryTag(o.importer_delivery)}${impStockTag(o.importer_stock)}${cargoStTag(o.cargo_status)}${ordFlagIcons(o,16)}</div></td>
 
     </tr>`).join('');
   const cards=W.rows.map((o,i)=>`
     <div class="ls-card${SM&&sel[o.id]?' sel':''}" onclick="${rowClick(o,i)}"${o.status==='trash'?' style="opacity:.5;filter:grayscale(1)"':''}>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <b>${SM?`<input type="checkbox" class="wco-cbi" ${sel[o.id]?'checked':''} onclick="event.stopPropagation();wcoSelRow(${o.id},${i},event)"> `:''}#${o.number} · ${escW(o.name||'—')}</b><div style="display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end">${impDeliveryTag(o.importer_delivery)}${cargoStTag(o.cargo_status)}${ordFlagIcons(o,15)}${ordTag(o.status)}</div>
+        <b>${SM?`<input type="checkbox" class="wco-cbi" ${sel[o.id]?'checked':''} onclick="event.stopPropagation();wcoSelRow(${o.id},${i},event)"> `:''}#${o.number} · ${escW(o.name||'—')}</b><div style="display:inline-flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end">${impDeliveryTag(o.importer_delivery)}${impStockTag(o.importer_stock)}${cargoStTag(o.cargo_status)}${ordFlagIcons(o,15)}${ordTag(o.status)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:4px">${orderThumbs(o)}<div class="muted" style="font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35">${escW(o.items||'')}${o.items_n>1?` <b>(${o.items_n})</b>`:''}</div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px;font-size:13px">
@@ -11721,7 +11730,7 @@ function paintWcOrder(){
   document.getElementById('modalRoot').innerHTML=`<div class="overlay" onclick="closeModal()"><div class="modal" style="max-width:640px;text-align:right;max-height:90vh;overflow:auto;padding:30px 30px 26px;line-height:1.55" onclick="event.stopPropagation()">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <b style="font-size:17px">הזמנה #${d.number}</b>
-      <span style="display:flex;gap:7px;align-items:center">${impDeliveryTag(d.importer_delivery)}${d.ship_tag?`<span class="ord-st" style="color:#374151;border-color:#37415133;background:#37415108">${shipTagHTML(d.ship_tag,12)}</span>`:''}${d.src?`<span class="ord-st" style="color:#16a34a;border-color:#16a34a55;background:#16a34a14">${escW(d.src)}</span>`:''}${ordTag(d.status)}
+      <span style="display:flex;gap:7px;align-items:center">${impDeliveryTag(d.importer_delivery)}${impStockTag(d.importer_stock)}${d.ship_tag?`<span class="ord-st" style="color:#374151;border-color:#37415133;background:#37415108">${shipTagHTML(d.ship_tag,12)}</span>`:''}${d.src?`<span class="ord-st" style="color:#16a34a;border-color:#16a34a55;background:#16a34a14">${escW(d.src)}</span>`:''}${ordTag(d.status)}
         <button class="dr-x" onclick="closeModal()">✕</button></span>
     </div>
     <div class="muted" style="font-size:12.5px;margin:6px 0 ${(d.bcast||d.oos||d.nosku||d.return_open||(d.transfer_in&&d.transfer_in.length))?'10px':'18px'}">${fmtD(d.date)}${d.date_paid?` · שולם ${fmtD(d.date_paid)}`:''}${d.payment?` · ${escW(d.payment)}`:''}${d.tx?` · עסקה <span style="direction:ltr;font-family:monospace">${escW(String(d.tx).slice(0,18))}</span>`:''}</div>
@@ -11766,7 +11775,7 @@ function paintWcOrder(){
     </details>`:''}
     ${(d.items||[]).map(it=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:11px 6px;border-bottom:1px solid var(--line);font-size:13.5px;align-items:flex-start">
       ${it.img?`<img src="${escW(it.img)}" loading="lazy" style="width:46px;height:46px;object-fit:contain;border-radius:9px;background:#fff;border:1px solid var(--line);flex:none">`:''}
-      <span style="flex:1;min-width:0">${escW(it.name)}${it.sku?` <span class="muted" style="font-size:11px;direction:ltr;font-family:monospace">${escW(it.sku)}</span>`:''} ×${it.qty}
+      <span style="flex:1;min-width:0">${escW(it.name)}${it.sku?` <span class="muted" style="font-size:11px;direction:ltr;font-family:monospace">${escW(it.sku)}</span>`:''} ×${it.qty}${it.imp?` <span style="font-size:11px;color:#b45309;font-weight:600">· מלאי יבואן</span>`:''}
         ${(it.attrs||[]).length?`<div class="muted" style="font-size:12px;margin-top:3px">${it.attrs.map(x=>`${escW(x.k)}: <b>${escW(x.v)}</b>`).join(' · ')}</div>`:''}</span>
       <span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px"><b style="white-space:nowrap">${fmt(it.total)}</b>${(it.line_id&&!WSW_LOCKED.includes(d.status))?`<span style="display:flex;gap:6px"><button class="li-swap" title="החלפת המוצר בשורה הזו במוצר/צבע/סידורי אחר" onclick="wcoSwapOpen(${it.line_id})">${ico('swap',13)}<span>החלף</span></button><button class="li-swap" title="עדכון מחיר השורה (ההפרש נרשם לגבייה/החזר)" onclick="wcoRepriceItem(${it.line_id})">✏️<span>מחיר</span></button>${(d.items||[]).length>1?`<button class="li-swap li-rm" title="הסרת המוצר מההזמנה" onclick="wcoRemoveItem(${it.line_id})">${ico('trash',13)}<span>הסר</span></button>`:''}</span>`:''}</span></div>`).join('')}
     <div style="display:flex;justify-content:space-between;padding:14px 6px 6px;font-size:15px">

@@ -144,7 +144,11 @@ def ingest(tok, source_id, items, page_url="") -> dict:
 # ── התאמה ─────────────────────────────────────────────────────────
 def _norm(s: str) -> str:
     s = (s or "").lower().replace("‎", "").replace("‏", "")
-    s = re.sub(r"([a-z])\s+(\d)", r"\1\2", s)          # "E 25" → "e25"
+    s = re.sub(r"\b([a-z]{1,2})\s+(\d)", r"\1\2", s)   # "E 25" → "e25" (לא "zolo 10000")
+    # סוללות גיבוי (15/12): "10,000mAh" / "10000 mAh" / "10K" → "10000mah"; "30 W" → "30w"
+    s = re.sub(r"(\d),(\d{3})", r"\1\2", s)
+    s = re.sub(r"(\d)\s+(mah|w)\b", r"\1\2", s)
+    s = re.sub(r"\b(\d{1,3})k\b", r"\g<1>000mah", s)
     return re.sub(r"[^\w֐-׿]+", " ", s)
 
 
