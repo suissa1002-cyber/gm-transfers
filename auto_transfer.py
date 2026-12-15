@@ -272,6 +272,21 @@ def _handle_order(o: dict, catalog: dict, pins: dict = None, only_skus=None) -> 
             had_unmatched = True
             _mark_unmatched(o.get("number"), li.get("name") or "פריט ללא מק\"ט")
             continue
+        if sku not in catalog and re.fullmatch(r"\d{3,9}", sku):
+            # 🔴 15/12/2026 (#55730 Huawei Watch D3): מוצר שנפתח בקופה אחרי רענון הקטלוג האחרון
+            # (העותק ב-DB היה ישן 30 שעות) → השידור דילג בשקט. לפני שמוותרים — קריאה חיה מהקופה.
+            try:
+                p_ = no.get_product(sku) or {}
+                if str(p_.get("id") or "") == sku:
+                    bc_ = (p_.get("barcode") or "").strip()
+                    catalog[sku] = {"name": p_.get("name") or "", "stock": p_.get("currentStock") or 0,
+                                    "kind": "serial" if p_.get("isSerial") else ("barcode" if bc_ else "other"),
+                                    "barcode": bc_, "active": bool(p_.get("isActive")),
+                                    "is_stock": bool(p_.get("isStock")),
+                                    "category": ((p_.get("category") or {}).get("name") or "").strip()}
+                    logger.info("auto_transfer: %s not in catalog — live POS lookup ok", sku)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("live POS lookup %s: %s", sku, e)
         if sku not in catalog:
             # מק"ט שלא נמצא בקטלוג הקופה. מק"ט **ג'אנק** (תבנית שכפול ליסט, '\d+(-\d+)+',
             # למשל 123456-3-1-2-1) = לא מחובר ל-NewOrder → מסמנים לטיפול ידני כדי
