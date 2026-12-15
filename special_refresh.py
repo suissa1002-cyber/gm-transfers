@@ -155,11 +155,17 @@ def _pcard(p, facets):
     except (TypeError, ValueError):
         pr = 0
     frm = '<span class="from">החל מ-</span>' if p.get("type") == "variable" else ''
+    # מיון צד-לקוח (אסי 15/12) — חייב להתאים ל-pcard: data-d=YYYYMMDD, data-disc=אחוז הנחה
+    dd = re.sub(r"\D", "", (p.get("date_created") or ""))[:8] or "0"
+    try:
+        disc = max(0, round((1 - float(p["price"]) / float(p["regular_price"])) * 100)) if onsale else 0
+    except (TypeError, ValueError, ZeroDivisionError, KeyError):
+        disc = 0
     if p.get("type") == "simple":
         btn = f'<a class="card-btn" href="{base}/?add-to-cart={p["id"]}">הוספה לסל</a>'
     else:
         btn = f'<a class="card-btn opts" href="{link}">בחר אפשרויות</a>'
-    return (f'<article class="card" data-cats="{cats}" data-price="{pr}"{fattrs}>'
+    return (f'<article class="card" data-cats="{cats}" data-price="{pr}" data-d="{dd}" data-disc="{disc}"{fattrs}>'
             f'<a class="card-link" href="{link}">'
             f'<div class="card-media">{badge}<img src="{img}" alt="{nm}" loading="lazy" width="300" height="300"></div>'
             f'<h3 class="card-name">{nm}</h3></a>'
