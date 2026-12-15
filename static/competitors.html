@@ -172,7 +172,7 @@ document.getElementById('syncBtn').onclick=async()=>{
 };
 setTimeout(renderExt,300);
 load().catch(e=>console.warn(e));
-setInterval(()=>load().catch(()=>{}),5*60*1000);   // חישוב חדש כל 15 דק׳ (המילטון) → התראה גם בלי רענון
+setInterval(()=>{ if(!document.querySelector('#src input:focus, #src select:focus')) load().catch(()=>{}); },5*60*1000);   // חישוב חדש כל 15 דק׳ (המילטון) → התראה גם בלי רענון
 </script>
 </body>
 </html>
