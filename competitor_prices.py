@@ -179,7 +179,8 @@ def match_candidates(our_name: str, items: list, ref_price: float | None) -> lis
             continue
         if {t for t in th if t in _LINES} - ours:
             continue
-        if {t for t in ours if t in _MUST} ^ {t for t in th if t in _MUST}:
+        _feat = lambda ts: ({"wireless"} if ts & {"qi2", "magsafe", "אלחוטית", "אלחוטי"} else set()) | (ts & {"watch"})
+        if _feat(ours) != _feat(th):
             continue                                   # אלחוטי/שעון אצל אחד בלבד = מוצר אחר
         if {t for t in ours if t in _LINES and t.isdigit()} - th:
             continue                                   # 323/335 = מספר דגם, חובה גם אצלם
