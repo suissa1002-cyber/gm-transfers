@@ -166,7 +166,7 @@ document.getElementById('syncBtn').onclick=async()=>{
     pr.innerHTML=run.sources.map(s=>{const g=(st.got||{})[s.id]; return `<div>${g?'✓':'⏳'} ${esc(s.label)}${g?` — ${g.n} מוצרים`:''}</div>`;}).join('');
     const done=run.sources.every(s=>(st.got||{})[s.id]);
     if(done){ pr.insertAdjacentHTML('beforeend','<div class="ok">הכול נקלט — מעדכן מחירים באתר…</div>'); setTimeout(()=>{load(); b.disabled=false;},25000); return; }
-    if(Date.now()-t0>150000){ pr.insertAdjacentHTML('beforeend','<div class="bad">חלק מהמקורות לא דיווחו. בדוק שהדף נפתח כרגיל (לפעמים האתר מבקש אימות — לפתוח אותו ידנית פעם אחת) ולנסות שוב.</div>'); b.disabled=false; if(Object.keys(st.got||{}).length){ pr.insertAdjacentHTML('beforeend','<div class="warn">מחשב מחירים לפי המקורות שכן נקלטו…</div>'); api('/api/competitors/recalc',{method:'POST'}); setTimeout(load,25000); } return; }
+    if(Date.now()-t0>330000){ pr.insertAdjacentHTML('beforeend','<div class="bad">חלק מהמקורות לא דיווחו. בדוק שהדף נפתח כרגיל (לפעמים האתר מבקש אימות — לפתוח אותו ידנית פעם אחת) ולנסות שוב.</div>'); b.disabled=false; if(Object.keys(st.got||{}).length){ pr.insertAdjacentHTML('beforeend','<div class="warn">מחשב מחירים לפי המקורות שכן נקלטו…</div>'); api('/api/competitors/recalc',{method:'POST'}); setTimeout(load,25000); } return; }
     setTimeout(poll,3000); };
   setTimeout(poll,3000);
 };

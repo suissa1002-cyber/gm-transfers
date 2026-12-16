@@ -1,6 +1,6 @@
 // רקע: פותח לשונית לכל מקור, מקבל ממנה את המוצרים, שולח ל-GreenOS וסוגר.
 const ALLOWED_API = ["https://gm-transfers.onrender.com"];
-const TIMEOUT_MS = 120000;
+const TIMEOUT_MS = 300000;   // לשוניות רקע מואטות ע"י כרום — מחסני חשמל לפעמים צריך 2–3 דק׳
 
 async function jobs() { return (await chrome.storage.session.get("jobs")).jobs || {}; }
 async function saveJobs(j) { await chrome.storage.session.set({jobs: j}); }
