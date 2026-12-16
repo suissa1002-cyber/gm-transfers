@@ -73,7 +73,19 @@ let ST=null;
 function renderExt(){
   const v=document.documentElement.dataset.gmPriceExt;
   const el=document.getElementById('extCard');
-  if(v){ el.innerHTML=`<span class="ok">✓ התוסף מותקן בדפדפן הזה</span> <span class="mut">(גרסה ${esc(v)})</span>`; document.getElementById('syncBtn').disabled=false; return; }
+  const NEED='1.0.2';   // גרסת התוסף העדכנית — לעדכן כאן כשמשנים את gm-price-ext
+  const vnum=x=>String(x||'0').split('.').map(n=>+n||0).reduce((a,n)=>a*1000+n,0);
+  if(v && vnum(v)<vnum(NEED)){
+    const self=vnum(v)>=vnum('1.0.2');   // מגרסה 1.0.2 התוסף יודע לטעון את עצמו מחדש בלחיצה
+    el.innerHTML=`<div style="background:#fff7e0;border:1px solid #f0c36d;border-radius:10px;padding:12px 14px">
+      <b>⚠️ יש גרסה חדשה לתוסף</b> <span class="mut">(מותקנת ${esc(v)}, עדכנית ${NEED})</span>`+
+      (self?` <button class="btn" onclick="window.postMessage({type:'gm-ext-reload'},'*');setTimeout(()=>location.reload(),2500)">עדכן עכשיו</button>`:
+      `<ol style="margin:8px 0 0;padding-right:20px">
+        <li>להעתיק לשורת הכתובת: <code>chrome://extensions</code> <button class="btn" onclick="navigator.clipboard.writeText('chrome://extensions');this.textContent='הועתק ✓'">העתק</button> (כרום לא מאפשר לפתוח אותו מקישור)</li>
+        <li>בכרטיס "GreenOS – מחירי מתחרים" ללחוץ על החץ העגול ↻ בתחתית הכרטיס.</li>
+        <li>לרענן את הדף הזה — ההודעה תיעלם.</li></ol>`)+`</div>`;
+    document.getElementById('syncBtn').disabled=false; return; }
+  if(v){ el.innerHTML=`<span class="ok">✓ התוסף מותקן ומעודכן</span> <span class="mut">(גרסה ${esc(v)})</span>`; document.getElementById('syncBtn').disabled=false; return; }
   el.innerHTML=`<b>התוסף לא מותקן בדפדפן הזה</b> — התקנה חד-פעמית (דקה):
   <ol style="margin:8px 0 0;padding-right:20px">
    <li><a href="/static/gm-price-ext.zip">להוריד את התוסף</a> ולפתוח את קובץ ה-zip (נוצרת תיקייה <code>gm-price-ext</code>).</li>

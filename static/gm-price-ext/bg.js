@@ -21,6 +21,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       await saveJobs(j);
       return reply({ok: true});
     }
+    if (msg.type === "reload") {           // "עדכן עכשיו" ב-GreenOS — טוען מחדש את קבצי התוסף מהתיקייה
+      reply({ok: true}); return chrome.runtime.reload();
+    }
     if (msg.type === "collector-ready") {
       const j = await jobs();
       return reply(j[sender.tab && sender.tab.id] || null);
