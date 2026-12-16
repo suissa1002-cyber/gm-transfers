@@ -1045,7 +1045,7 @@ def register_recurring_jobs():
                       id="hamilton_sync", max_instances=1, coalesce=True)
     scheduler.add_job(_hamilton_sync_job, "date", id="hamilton_sync_initial",
                       run_date=datetime.now() + timedelta(seconds=60))
-    scheduler.add_job(_competitors_reminder_job, "cron", day_of_week="sun-thu", hour=10, minute=30,
+    scheduler.add_job(_competitors_reminder_job, "cron", day_of_week="sun,mon,tue,wed,thu", hour=10, minute=30,
                       id="competitors_reminder", max_instances=1)
     scheduler.add_job(_fraud_triage_job, "date", id="fraud_triage_initial",
                       run_date=datetime.now() + timedelta(seconds=90))
