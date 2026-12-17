@@ -2468,9 +2468,30 @@ _WC_STOCK_FIELDS = "id,parent_id,name,status,type,stock_status,manage_stock,stoc
 
 
 def _wc_by_sku(sku):
+    """מוצר/וריאציה לפי מק״ט. status=any של WC לא כולל את הפח — אז בודקים גם שם (17/12, אסי:
+    מוצר שאזל לתקופה הועבר לפח; אסור לסמן אותו "לא קיים" ולשדר כחדש). מחזיר עם status="trash" כשבפח."""
     arr = _wc_get("/products", {"sku": sku, "status": "any", "_fields": _WC_STOCK_FIELDS}) or []
     arr = [x for x in arr if x.get("status") != "trash"]
+    if arr:
+        x = arr[0]
+        if x.get("parent_id"):   # וריאציה — אולי ההורה שלה בפח
+            par = _wc_get(f"/products/{x['parent_id']}", {"_fields": "id,status,name,permalink"}) or {}
+            if par.get("status") == "trash":
+                x = dict(x, status="trash", name=par.get("name") or x.get("name"))
+        return x
+    arr = _wc_get("/products", {"sku": sku, "status": "trash", "_fields": _WC_STOCK_FIELDS}) or []
     return arr[0] if arr else None
+
+
+def _wc_trash_by_name(name):
+    """אין התאמת מק״ט — אולי המוצר בפח בלי מק״ט/עם מק״ט אחר: חיפוש בפח לפי שם הדגם (בלי נפח/צבע)."""
+    q = re.split(r"(?i)\s\d+\s*(?:gb|tb|/)|\s\d+\+|\s-\s|\s\d+(?:\.\d+)?\"", name or "")[0].strip()
+    if len(q) < 4:
+        return []
+    arr = _wc_get("/products", {"search": q, "status": "trash", "per_page": 5, "_fields": "id,name,sku"}) or []
+    toks = [t for t in q.lower().split() if t]
+    return [{"id": x["id"], "name": x.get("name") or "", "sku": x.get("sku") or ""} for x in arr
+            if all(t in (x.get("name") or "").lower() for t in toks)][:3]   # החיפוש של WC עושה OR — רק כשכל מילות הדגם בשם
 
 
 def _site_stock_row(sku, name, received):
@@ -2483,6 +2504,7 @@ def _site_stock_row(sku, name, received):
     x = _wc_by_sku(sku)
     row = {"sku": sku, "name": name, "received": received, "pos_stock": pos, "wc": None, "need": False, "suggest": None}
     if not x:
+        row["trash_maybe"] = _wc_trash_by_name(name)
         return row
     managed = bool(x.get("manage_stock"))
     qty = x.get("stock_quantity")
@@ -2490,6 +2512,10 @@ def _site_stock_row(sku, name, received):
                  "status": x.get("status"), "stock_status": x.get("stock_status"), "managed": managed,
                  "qty": qty if managed else None, "url": x.get("permalink") or ""}
     # (אסי, 22/10) לעדכן כשבאתר "אזל", או כשהכמות המנוהלת באתר קטנה ממה שנכנס עכשיו
+    if x.get("status") == "trash":       # בפח → שחזור כטיוטה (פאבל בודק לפני פרסום) + מלאי
+        row["need"] = True
+        row["suggest"] = max(pos or 0, received) if managed else None
+        return row
     if x.get("stock_status") != "instock" or (managed and (qty or 0) < received):
         row["need"] = True
         row["suggest"] = max(pos or 0, received) if managed else None
@@ -2529,6 +2555,14 @@ def chat_invoice_site_stock_apply(tid: int, body: SiteStockIn):
             errs.append(f"{sku}: לא נמצא באתר")
             continue
         path = f"/products/{x['parent_id']}/variations/{x['id']}" if x.get("parent_id") else f"/products/{x['id']}"
+        restored = ""
+        if x.get("status") == "trash":
+            try:
+                _wc_put(f"/products/{x.get('parent_id') or x['id']}", {"status": "draft"})
+                restored = " (שוחזר מהפח כטיוטה — לבדיקה ופרסום)"
+            except HTTPException as e:
+                errs.append(f"{sku}: שחזור מהפח נכשל — {e.detail}")
+                continue
         if x.get("manage_stock"):
             try:
                 q = int(float((it or {}).get("qty")))
@@ -2545,7 +2579,7 @@ def chat_invoice_site_stock_apply(tid: int, body: SiteStockIn):
             label = f"{x.get('name') or sku} → במלאי"
         try:
             _wc_put(path, upd)
-            done.append(label)
+            done.append(label + restored)
         except HTTPException as e:
             errs.append(f"{sku}: {e.detail}")
     if done:
@@ -2568,7 +2602,8 @@ def _inv_enrich(groups):
             v["wc"] = None
             if sku:
                 arr = _wc_get("/products", {"sku": sku, "status": "any"}) or []
-                arr = [x for x in arr if x.get("status") != "trash"]
+                arr = [x for x in arr if x.get("status") != "trash"] or \
+                    (_wc_get("/products", {"sku": sku, "status": "trash"}) or [])   # בפח = קיים (לשחזר, לא לשדר כחדש)
                 if arr:
                     x = arr[0]
                     pid = x.get("parent_id") or x.get("id")
@@ -2677,7 +2712,8 @@ def _broadcast_group(u, g, name, warranty, source_text, notes_text, supplier, ti
     _inv_enrich([g])
     g["warranty"] = warranty
     if g["site"] == "all":
-        raise HTTPException(409, "כל הווריאציות כבר קיימות באתר — אין מה להעלות")
+        tr = any((v.get("wc") or {}).get("status") == "trash" for v in g["variants"])
+        raise HTTPException(409, "כל הווריאציות כבר קיימות באתר" + (" (חלקן בפח — לשחזר דרך 'בדיקת מלאי באתר')" if tr else "") + " — אין מה להעלות")
     import greenday as gd
     vs = [v for v in g["variants"] if not v.get("wc")]
     g["variants"] = vs
@@ -16056,8 +16092,8 @@ def _wc_line_options(product_id: int, pos_name: str) -> list:
     return out
 
 
-def _wc_by_sku(sku: str) -> Optional[dict]:
-    """מוצר/וריאציה באתר לפי SKU מדויק (products?sku= מחזיר גם וריאציות)."""
+def _wc_by_sku_swap(sku: str) -> Optional[dict]:
+    """מוצר/וריאציה באתר לפי SKU מדויק (products?sku= מחזיר גם וריאציות). (שם נפרד — היה דורס את _wc_by_sku של בדיקת המלאי)"""
     import requests as _rq
     base, k, s = _wc_creds()
     r = _rq.get(f"{base}/wp-json/wc/v3/products",
@@ -16177,7 +16213,7 @@ def admin_order_swap_sku(oid: int, sku: str, line_id: int = 0, x_admin_key: Opti
     out = {"sku": sku, "name": cat.get("name") or "", "is_serial": cat.get("kind") == "serial",
            "wc": None, "stock": {}, "serials": [], "branches": {}}
     try:
-        wp = _wc_by_sku(sku)
+        wp = _wc_by_sku_swap(sku)
         if wp:
             img = wp.get("image") or ((wp.get("images") or [None])[0]) or {}
             out["wc"] = {"id": wp.get("id"), "parent_id": wp.get("parent_id") or 0,
@@ -16328,7 +16364,7 @@ def admin_order_swap_item(oid: int, body: OrderSwapIn, x_admin_key: Optional[str
         raise HTTPException(400, "חסר מק״ט למוצר החדש")
     if new_sku == old_sku and not serial:
         raise HTTPException(400, "זה אותו מוצר — בחר מוצר אחר או סידורי ספציפי")
-    wp = _wc_by_sku(new_sku)
+    wp = _wc_by_sku_swap(new_sku)
     if not wp and body.wc_id:
         wr = _rq.get(f"{base}/wp-json/wc/v3/products/{int(body.wc_id)}",
                      params={"_fields": "id,parent_id,type,name,price,sku,status"}, auth=(k, s), timeout=25)

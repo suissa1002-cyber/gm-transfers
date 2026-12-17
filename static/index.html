@@ -2805,21 +2805,23 @@ function tcSiteStockHTML(){
   const S2=TC.site; if(!S2||S2.topic!==TC.topic) return '';
   if(S2.loading) return '<div class="iv-site"><span class="iv-spin"></span> בודק באתר ובקופה…</div>';
   if(S2.err) return `<div class="iv-site iv-warn">${escW(S2.err)}</div>`;
-  const st=r=>!r.wc?'<span class="ss-b">לא קיים באתר</span>':r.wc.stock_status!=='instock'?'<span class="ss-b">אזל באתר</span>'
+  const st=r=>!r.wc?('<span class="ss-b">לא קיים באתר (נבדק גם בפח)</span>'+((r.trash_maybe||[]).length?`<div class="muted">אולי בפח בשם אחר / בלי מק״ט: ${r.trash_maybe.map(t=>`<a href="https://greenmobile.co.il/wp-admin/post.php?post=${t.id}&action=edit" target="_blank" rel="noreferrer">${escW(t.name)} (#${t.id}${t.sku?' · מק״ט '+escW(t.sku):''})</a>`).join(' · ')} — לבדוק לפני שידור</div>`:''))
+    :r.wc.status==='trash'?'<span class="ss-b">🗑️ קיים בפח באתר — יוחזר כטיוטה + מלאי</span>'
+    :r.wc.stock_status!=='instock'?'<span class="ss-b">אזל באתר</span>'
     :r.wc.managed?`<span class="${r.need?'ss-b':'ss-g'}">במלאי באתר: ${r.wc.qty??0} יח׳</span>`:'<span class="ss-g">במלאי באתר</span>';
   const need=S2.rows.filter(r=>r.need);
   return `<div class="iv-site"><div class="iv-site-h">${icoI('globe',14)}מלאי באתר</div>
     ${S2.rows.map((r,i)=>`<div class="ss-row">
       ${r.need?`<input type="checkbox" ${r.pick!==false?'checked':''} onchange="TC.site.rows[${i}].pick=this.checked;tcSiteRepaint()">`:'<span class="ss-sp"></span>'}
       <div class="ss-main"><b>${escW(r.wc&&r.wc.name||r.name)}</b>
-        <div class="muted">מק״ט ${escW(r.sku)} · נכנס ${r.received} · בקופה עכשיו ${r.pos_stock??'?'}${r.wc&&r.wc.status!=='publish'?' · <b>המוצר באתר בטיוטה</b>':''}</div>
+        <div class="muted">מק״ט ${escW(r.sku)} · נכנס ${r.received} · בקופה עכשיו ${r.pos_stock??'?'}${r.wc&&r.wc.status!=='publish'&&r.wc.status!=='trash'?' · <b>המוצר באתר בטיוטה</b>':''}</div>
         <div>${st(r)}${r.wc&&r.wc.url?` · <a href="${escW(r.wc.url)}" target="_blank" rel="noreferrer">לעמוד באתר</a>`:''}</div></div>
       ${r.need&&r.wc&&r.wc.managed?`<label class="ss-q">לעדכן ל-<input type="number" min="0" max="9999" value="${r.qty??r.suggest}" oninput="TC.site.rows[${i}].qty=this.value"> יח׳</label>`
         :r.need?'<span class="ss-q">→ "במלאי"</span>':''}
     </div>`).join('')||'<div class="muted">אין מק״טים מהכניסה</div>'}
     ${need.length?`<button class="btn-primary iv-btn" onclick="tcSiteApply()">${icoI('refresh',14)}עדכן מלאי באתר (${need.filter(r=>r.pick!==false).length})</button>`
       :S2.rows.length?'<div class="ss-g" style="margin-top:6px">✓ הכל מעודכן באתר — אין מה לעשות</div>':''}
-    ${S2.rows.some(r=>!r.wc)?'<div class="muted" style="margin-top:4px">מוצר שלא קיים באתר — אפשר לשדר אותו לגרין דיי ("שידור למוצרים חדשים")</div>':''}</div>`;
+    ${S2.rows.some(r=>!r.wc&&!(r.trash_maybe||[]).length)?'<div class="muted" style="margin-top:4px">מוצר שלא קיים באתר — אפשר לשדר אותו לגרין דיי ("שידור למוצרים חדשים")</div>':''}</div>`;
 }
 function tcSiteRepaint(){ const b=document.getElementById('tcInvBox'); if(b) b.innerHTML=tcInvCardHTML(); }
 async function tcSiteStock(){
