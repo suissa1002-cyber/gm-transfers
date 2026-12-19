@@ -7380,6 +7380,8 @@ function waOrdTiSave(){
 function waOrdExtrasTotal(){
   return (S.waOrd&&S.waOrd.extras||[]).reduce((a,x)=>a+(Number(x.price)||0)*(Number(x.qty)||1),0);
 }
+// סניפי איסוף — בדיוק כפי שהאתר שומר ב-_gm_pickup_branch (כך התג בכרטיס והשידור מזהים את הסניף)
+const GM_PICKUP_BRANCHES=["סניף סטאר - ז'בוטינסקי 45, אשדוד","סניף סיטי - הציונות 13, אשדוד","סניף עד הלום - צומת עד הלום, אשדוד"];
 function waOrdShipOpts(){
   const total=waOrdMainTotal()+waOrdExtrasTotal();
   return [
@@ -7460,6 +7462,10 @@ function waOrderRender(){
     ${ships.map(sh=>`<label style="display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:4px">
       <input type="radio" name="woShip" ${o.ship===sh.k?'checked':''} onchange="S.waOrd.ship='${sh.k}';waOrderSaveInputs();waOrderRender()">
       ${escW(sh.t)} — <b>${sh.cost?fmt(sh.cost):'חינם'}</b></label>`).join('')}
+    ${o.ship==='pickup'?`<select onchange="S.waOrd.pickupBranch=GM_PICKUP_BRANCHES[Number(this.value)]||'';waOrderSaveInputs()" style="width:100%;margin:2px 0 4px;padding:7px 10px;border-radius:9px;border:1px solid ${o.pickupBranch?'var(--line)':'#e0a100'};background:var(--bg);color:var(--txt);font-size:13px">
+      <option value="">— בחר סניף איסוף —</option>
+      ${GM_PICKUP_BRANCHES.map((b,i)=>`<option value="${i}" ${o.pickupBranch===b?'selected':''}>${escW(b)}</option>`).join('')}
+    </select>`:''}
     <textarea id="woNote" placeholder="הערה להזמנה (אופציונלי)" style="width:100%;min-height:40px;margin-top:6px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:13px;font-family:inherit">${escW(o.note||'')}</textarea>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px">
       <b style="font-size:16px">סה״כ: ${fmt(total)}</b>
@@ -8058,6 +8064,7 @@ async function waOrderSubmit(payment){
   if(!o.base && !(o.extras||[]).length){ toast('אין פריטים בהזמנה — הוסף פריט מהקופה או פריט חופשי',false); return; }
   const wantCharge=(payment==='charge'); if(wantCharge) payment='link';
   const ships=waOrdShipOpts(); const sh=ships.find(x=>x.k===o.ship)||ships[0];
+  if(o.ship==='pickup' && !o.pickupBranch){ toast('בחר סניף איסוף',false); return; }
   const d=o.base;
   // המחיר שבטופס נשלח תמיד כדריסה — מאפשר מחיר שסוכם עם הלקוח (למשל 4,900 במקום 4,950)
   const item= !d ? null : d.type==='variation'
@@ -8082,6 +8089,7 @@ async function waOrderSubmit(payment){
           brand:o.tradein.brand, model:o.tradein.model, storage:o.tradein.storage, cond:o.tradein.cond||{}, notes:o.tradein.notes||''}:null,
         ship_same:o.shipSame!==false, ship_to:o.shipTo,
         shipping_title: o.ship==='pickup'?'איסוף עצמי':sh.t, shipping_total: sh.cost,
+        pickup_branch: o.ship==='pickup'?(o.pickupBranch||''):'',
         note:o.note||'', payment, installments:o.installments||1})},90000);
     hideLoading(); waOrderClose();
     if(wantCharge){
@@ -12648,7 +12656,12 @@ function wcoShipMethod(oid){
 }
 async function wcoShipMethodPick(oid,mode){
   let branch='';
-  if(mode==='pickup'){ branch=prompt('סניף לאיסוף (אפשר להשאיר ריק):','')||''; }
+  if(mode==='pickup'){
+    const ans=prompt('סניף לאיסוף — הקלד מספר:\n'+GM_PICKUP_BRANCHES.map((b,i)=>(i+1)+'. '+b).join('\n'),'');
+    if(ans===null) return;
+    branch=GM_PICKUP_BRANCHES[Number(String(ans).trim())-1]||'';
+    if(!branch){ toast('מספר סניף לא תקין',false); return; }
+  }
   const ov=document.getElementById('shipMethodOv'); if(ov) ov.remove();
   showLoading('משנה אופן משלוח…');
   try{

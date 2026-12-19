@@ -21146,6 +21146,7 @@ class WaOrderCreate(BaseModel):
     items: list[WaOrderItem]
     shipping_title: str = ""
     shipping_total: float = 0
+    pickup_branch: str = ""         # באיסוף עצמי: השם הציבורי כמו באתר ("סניף סטאר - ז'בוטינסקי 45, אשדוד")
     note: str = ""
     payment: str = "none"           # none | link
     installments: int = 1           # תשלומים (לקישור/חיוב)
@@ -21244,6 +21245,10 @@ def wa_order_create(body: WaOrderCreate, x_admin_key: Optional[str] = Header(Non
         payload["shipping_lines"] = [{"method_id": "flat_rate",
                                       "method_title": body.shipping_title or "משלוח",
                                       "total": str(body.shipping_total or 0)}]
+    # 19/12/2026 (#55973): הזמנת איסוף מ-GreenOS נוצרה בלי סניף — לא הוצג בכרטיס ושודרה לברירת
+    # המחדל (סטאר). שומרים באותו מפתח שהאתר שומר, כך שהתג/השידור עובדים כמו בהזמנת אתר.
+    if "איסוף" in (body.shipping_title or "") and (body.pickup_branch or "").strip():
+        payload["meta_data"].append({"key": "_gm_pickup_branch", "value": body.pickup_branch.strip()})
     r = _rq.post(f"{base}/wp-json/wc/v3/orders", json=payload, auth=(k, s), timeout=45)
     if r.status_code not in (200, 201):
         logger.warning("wc order create failed %s: %s", r.status_code, r.text[:300])
