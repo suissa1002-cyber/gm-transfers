@@ -7289,7 +7289,7 @@ async function waOrderOpen(pid){
   const nameParts=(conv.name||'').split(' ');
   S.waOrd={
     base:d, sel:{id:d.id, price:Number(d.price)||0, label:(d.attributes||[]).map(a=>a.option).join(' · '), permalink:d.permalink},
-    qty:1, extras:[], ship:'pickup', shipSame:true,
+    qty:1, extras:[], ship:'', shipSame:true,
     cust:{first_name:nameParts[0]||'', last_name:nameParts.slice(1).join(' ')||'', company:'', phone:inWa?('+'+S.waPhone):'', email:'', address_1:'', city:''},
     shipTo:{first_name:'',last_name:'',address_1:'',city:''}
   };
@@ -7299,7 +7299,7 @@ async function waOrderOpen(pid){
 // ── 🆕 הזמנה חדשה ריקה (מעמוד ההזמנות) — אותו טופס בדיוק, בלי מוצר פותח; פריטים נוספים דרך "פריט מהקופה"/"פריט חופשי" ──
 function waOrderNewBlank(){
   S.waOrd={
-    base:null, sel:null, qty:1, extras:[], ship:'pickup', shipSame:true, blank:true,
+    base:null, sel:null, qty:1, extras:[], ship:'', shipSame:true, blank:true,
     cust:{first_name:'', last_name:'', company:'', phone:'', email:'', address_1:'', city:''},
     shipTo:{first_name:'',last_name:'',address_1:'',city:''}
   };
@@ -7458,7 +7458,7 @@ function waOrderRender(){
       <input id="woSAd" placeholder="כתובת למשלוח (רחוב ומספר)" value="${escW(o.shipTo.address_1)}">
       <input id="woSCt" placeholder="עיר" value="${escW(o.shipTo.city)}">
     </div>`}
-    <div style="margin:8px 0 4px"><b style="font-size:12.5px">משלוח:</b></div>
+    <div style="margin:8px 0 4px"><b style="font-size:12.5px">משלוח:</b>${o.ship?'':' <span style="color:#e0a100;font-size:12px;font-weight:700">⚠️ חובה לבחור</span>'}</div>
     ${ships.map(sh=>`<label style="display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:4px">
       <input type="radio" name="woShip" ${o.ship===sh.k?'checked':''} onchange="S.waOrd.ship='${sh.k}';waOrderSaveInputs();waOrderRender()">
       ${escW(sh.t)} — <b>${sh.cost?fmt(sh.cost):'חינם'}</b></label>`).join('')}
@@ -8063,7 +8063,10 @@ async function waOrderSubmit(payment){
   if(o.base && !(Number(o.sel.price)>0)){ toast('מחיר הפריט הראשי לא תקין — בדוק את שדה המחיר',false); return; }
   if(!o.base && !(o.extras||[]).length){ toast('אין פריטים בהזמנה — הוסף פריט מהקופה או פריט חופשי',false); return; }
   const wantCharge=(payment==='charge'); if(wantCharge) payment='link';
-  const ships=waOrdShipOpts(); const sh=ships.find(x=>x.k===o.ship)||ships[0];
+  // 20/12/2026 (#55973): היה ברירת מחדל 'pickup' + נפילה ל-ships[0] — הזמנה שהלקוח ביקש בה
+  // משלוח רגיל נוצרה כאיסוף עצמי כי אף אחד לא שינה את הכפתור. עכשיו חובה לבחור במפורש.
+  const ships=waOrdShipOpts(); const sh=ships.find(x=>x.k===o.ship);
+  if(!sh){ toast('בחר אופן משלוח (איסוף / רגיל / אקספרס)',false); return; }
   if(o.ship==='pickup' && !o.pickupBranch){ toast('בחר סניף איסוף',false); return; }
   const d=o.base;
   // המחיר שבטופס נשלח תמיד כדריסה — מאפשר מחיר שסוכם עם הלקוח (למשל 4,900 במקום 4,950)
