@@ -2514,11 +2514,18 @@ def _site_stock_row(sku, name, received):
     # (אסי, 22/10) לעדכן כשבאתר "אזל", או כשהכמות המנוהלת באתר קטנה ממה שנכנס עכשיו
     if x.get("status") == "trash":       # בפח → שחזור כטיוטה (פאבל בודק לפני פרסום) + מלאי
         row["need"] = True
-        row["suggest"] = max(pos or 0, received) if managed else None
+        row["suggest"] = max(pos or 0, received)
         return row
-    if x.get("stock_status") != "instock" or (managed and (qty or 0) < received):
+    if not managed:
+        # (אסי, 20/12) בלי ניהול מלאי האתר מוכר כמות בלתי מוגבלת (POCO M6 Pro: 2 סגולים מול 1 בקופה)
+        # → תמיד להציע להפעיל ניהול מלאי בכמות שבקופה
         row["need"] = True
-        row["suggest"] = max(pos or 0, received) if managed else None
+        row["suggest"] = max(pos or 0, received)
+        row["enable_manage"] = True
+        return row
+    if x.get("stock_status") != "instock" or (qty or 0) < received:
+        row["need"] = True
+        row["suggest"] = max(pos or 0, received)
     return row
 
 
@@ -2563,7 +2570,7 @@ def chat_invoice_site_stock_apply(tid: int, body: SiteStockIn):
             except HTTPException as e:
                 errs.append(f"{sku}: שחזור מהפח נכשל — {e.detail}")
                 continue
-        if x.get("manage_stock"):
+        if (it or {}).get("qty") is not None:   # תמיד ניהול מלאי בכמות — גם למוצר שלא היה מנוהל
             try:
                 q = int(float((it or {}).get("qty")))
             except (TypeError, ValueError):
@@ -2572,7 +2579,8 @@ def chat_invoice_site_stock_apply(tid: int, body: SiteStockIn):
             if q < 0 or q > 9999:
                 errs.append(f"{sku}: כמות לא תקינה")
                 continue
-            upd = {"stock_quantity": q, "stock_status": "instock" if q > 0 else "outofstock"}
+            upd = {"manage_stock": True, "backorders": "no", "stock_quantity": q,
+                   "stock_status": "instock" if q > 0 else "outofstock"}
             label = f"{x.get('name') or sku} → {q} יח׳"
         else:
             upd = {"stock_status": "instock"}

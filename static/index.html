@@ -2808,7 +2808,7 @@ function tcSiteStockHTML(){
   const st=r=>!r.wc?('<span class="ss-b">לא קיים באתר (נבדק גם בפח)</span>'+((r.trash_maybe||[]).length?`<div class="muted">אולי בפח בשם אחר / בלי מק״ט: ${r.trash_maybe.map(t=>`<a href="https://greenmobile.co.il/wp-admin/post.php?post=${t.id}&action=edit" target="_blank" rel="noreferrer">${escW(t.name)} (#${t.id}${t.sku?' · מק״ט '+escW(t.sku):''})</a>`).join(' · ')} — לבדוק לפני שידור</div>`:''))
     :r.wc.status==='trash'?'<span class="ss-b">🗑️ קיים בפח באתר — יוחזר כטיוטה + מלאי</span>'
     :r.wc.stock_status!=='instock'?'<span class="ss-b">אזל באתר</span>'
-    :r.wc.managed?`<span class="${r.need?'ss-b':'ss-g'}">במלאי באתר: ${r.wc.qty??0} יח׳</span>`:'<span class="ss-g">במלאי באתר</span>';
+    :r.wc.managed?`<span class="${r.need?'ss-b':'ss-g'}">במלאי באתר: ${r.wc.qty??0} יח׳</span>`:'<span class="ss-b">⚠️ באתר בלי ניהול מלאי — אפשר להזמין כל כמות</span>';
   const need=S2.rows.filter(r=>r.need);
   return `<div class="iv-site"><div class="iv-site-h">${icoI('globe',14)}מלאי באתר</div>
     ${S2.rows.map((r,i)=>`<div class="ss-row">
@@ -2816,7 +2816,7 @@ function tcSiteStockHTML(){
       <div class="ss-main"><b>${escW(r.wc&&r.wc.name||r.name)}</b>
         <div class="muted">מק״ט ${escW(r.sku)} · נכנס ${r.received} · בקופה עכשיו ${r.pos_stock??'?'}${r.wc&&r.wc.status!=='publish'&&r.wc.status!=='trash'?' · <b>המוצר באתר בטיוטה</b>':''}</div>
         <div>${st(r)}${r.wc&&r.wc.url?` · <a href="${escW(r.wc.url)}" target="_blank" rel="noreferrer">לעמוד באתר</a>`:''}</div></div>
-      ${r.need&&r.wc&&r.wc.managed?`<label class="ss-q">לעדכן ל-<input type="number" min="0" max="9999" value="${r.qty??r.suggest}" oninput="TC.site.rows[${i}].qty=this.value"> יח׳</label>`
+      ${r.need&&r.wc?`<label class="ss-q">לעדכן ל-<input type="number" min="0" max="9999" value="${r.qty??r.suggest}" oninput="TC.site.rows[${i}].qty=this.value"> יח׳</label>`
         :r.need?'<span class="ss-q">→ "במלאי"</span>':''}
     </div>`).join('')||'<div class="muted">אין מק״טים מהכניסה</div>'}
     ${need.length?`<button class="btn-primary iv-btn" onclick="tcSiteApply()">${icoI('refresh',14)}עדכן מלאי באתר (${need.filter(r=>r.pick!==false).length})</button>`
@@ -2831,9 +2831,9 @@ async function tcSiteStock(){
   tcSiteRepaint();
 }
 async function tcSiteApply(){
-  const items=TC.site.rows.filter(r=>r.need&&r.pick!==false).map(r=>({sku:r.sku, qty:r.wc&&r.wc.managed?Number(r.qty??r.suggest):null}));
+  const items=TC.site.rows.filter(r=>r.need&&r.pick!==false).map(r=>({sku:r.sku, qty:r.wc?Number(r.qty??r.suggest):null}));
   if(!items.length) return;
-  const txt=TC.site.rows.filter(r=>r.need&&r.pick!==false).map(r=>`• ${r.wc.name||r.name}: ${r.wc.managed?Number(r.qty??r.suggest)+' יח׳':'במלאי'}`).join('\n');
+  const txt=TC.site.rows.filter(r=>r.need&&r.pick!==false).map(r=>`• ${r.wc.name||r.name}: ${Number(r.qty??r.suggest)+' יח׳'}`).join('\n');
   if(!confirm('לעדכן מלאי באתר?\n\n'+txt)) return;
   try{ const r=await api('/api/chat/topics/'+TC.topic+'/invoice/site-stock/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})},90000);
     toast(r.ok?`עודכן באתר (${r.done.length})`:'חלק לא עודכן: '+r.errors.join(' · '),r.ok); TC.sig=''; tcSiteStock(); }
