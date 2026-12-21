@@ -4421,7 +4421,7 @@ function renderZapHub(){
       <button class="zchip${!Z.hv?' on':''}" onclick="zapHubSet('hv','')">הכל <b>${H.rows.length}</b></button>
       <button class="zchip${Z.hv==='_todo'?' on':''}" onclick="zapHubSet('hv','_todo')">⚡ לטפל <b>${todo}</b></button>
       <span class="zsep"></span>
-      ${['hide_oos','burn','shadow','title','show','idle','nopage','ok','shadow_parent'].map(vchip).join('')}
+      ${['hide_oos','burn','shadow','title','show','unproven','idle','nopage','ok','shadow_parent'].map(vchip).join('')}
       <span class="zsep"></span>
       <button class="zchip${Z.hv==='_clicks'?' on':''}" onclick="zapHubSet('hv','_clicks')">עם קליקים</button>
       <button class="zchip${Z.hv==='_hidden'?' on':''}" onclick="zapHubSet('hv','_hidden')">מוסתרים מזאפ</button>
@@ -4429,7 +4429,7 @@ function renderZapHub(){
     </div>
     <div class="zwrap"><div class="zscroll"><table class="ztab"><thead><tr>
       <th style="width:26px"><input type="checkbox" onclick="zapHubSelAll(this.checked)"></th>
-      <th>מוצר</th><th>קופה</th><th>אתר</th><th>זאפ</th><th>מחיר / מיקום</th><th>קליקים</th><th>מזאפ 90י׳</th><th>פעולה מומלצת</th><th></th>
+      <th>מוצר</th><th>קופה</th><th>אתר</th><th>זאפ</th><th>מחיר / מיקום</th><th>קליקים</th><th title="מתחילת תקופת הקליקים: הזמנות שזוהו כמזאפ · כל ההזמנות באתר · מכירות קופה (כל הסניפים)">נמכר בתקופה<small style="display:block;font-weight:400">זאפ · אתר · קופה</small></th><th>פעולה מומלצת</th><th></th>
     </tr></thead><tbody>${shown.map(zapHubRow).join('')}</tbody></table></div></div>`;
 }
 function zapHubRow(r){
@@ -4459,7 +4459,9 @@ function zapHubRow(r){
     <td><span class="zpill ${zs[1]}">${zs[0]}</span>${r.in_feed?'':'<small style="display:block;color:var(--txt-3)">לא בפיד</small>'}</td>
     <td class="znum"><span class="zprice">${r.price?ils(r.price):'—'}</span>${pos}${r.low&&!r.rank?`<small style="display:block">הזול ${ils(r.low)}</small>`:''}</td>
     <td class="znum"><b>${r.clicks||0}</b>${cost}</td>
-    <td class="znum"><b style="color:${r.zap_90?'var(--brand)':'inherit'}">${r.zap_90||0}</b>${r.zap_rev_90?`<small style="display:block">${ils(r.zap_rev_90)}</small>`:''}</td>
+    <td class="znum">${(()=>{ const f=r.fam||{zap:r.zap_win||0,site:r.site_win||0,pos:r.pos_win||0};
+        return `<b style="color:${f.zap?'var(--brand)':'inherit'}">${f.zap}</b> · ${f.site} · ${f.pos}`; })()}
+      ${r.zap_rev_90?`<small style="display:block">מזאפ 90 י׳: ${ils(r.zap_rev_90)}</small>`:''}</td>
     <td><span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:${ZV_COL[v.color]}"><i style="width:8px;height:8px;border-radius:50%;background:${ZV_COL[v.color]}"></i>${escW(v.label)}</span>
       ${r.why?`<small class="zwhy">${escW(r.why)}</small>`:''}<div style="margin-top:4px">${main}</div></td>
     <td onclick="event.stopPropagation()"><span class="zact">

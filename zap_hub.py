@@ -134,8 +134,21 @@ def _orders(days: int = 90) -> list:
 _DEAD = {"cancelled", "failed", "pending", "refunded", "trash", "checkout-draft"}
 
 
-def _sales(orders: list) -> dict:
-    """מכירות לפי מוצר: מזאפ (מקור ההזמנה zap.co.il) ומכל הערוצים — 30 ו-90 יום."""
+def _is_zap(meta: dict) -> bool:
+    """הזמנה שהגיעה מזאפ — לפי כל שדה ייחוס של WooCommerce, לא רק utm_source.
+    ⚠️ זאפ לא מוסיף תמיד utm; לקוח שהגיע בהפניה רגילה נרשם כ-referral עם
+    referrer=zap.co.il. ספירה לפי utm בלבד מחמיצה אותם ומציגה מוצר מוכר
+    כ"משלמים בלי למכור" (אסי, 21/12/2026: "רק בוודאות של 200%")."""
+    for k in ("_wc_order_attribution_utm_source", "_wc_order_attribution_referrer",
+              "_wc_order_attribution_session_entry"):
+        v = (meta.get(k) or "").lower()
+        if "zap.co.il" in v or "utm_source=zap" in v or v == "zap":
+            return True
+    return False
+
+
+def _sales(orders: list, since: datetime | None = None) -> dict:
+    """מכירות לפי מוצר: מזאפ ומכל הערוצים — 30/90 יום, וגם מאז תחילת תקופת הקליקים."""
     now = datetime.now()
     per = {}
     tot = {"zap_orders_90": 0, "zap_rev_90": 0.0, "zap_orders_30": 0, "zap_rev_30": 0.0}
@@ -143,8 +156,7 @@ def _sales(orders: list) -> dict:
         if o.get("status") in _DEAD:
             continue
         meta = {m["key"]: str(m["value"]) for m in (o.get("meta_data") or [])}
-        src = (meta.get("_wc_order_attribution_utm_source") or "").lower()
-        is_zap = "zap.co.il" in src or src == "zap"
+        is_zap = _is_zap(meta)
         try:
             d = datetime.fromisoformat(str(o.get("date_created"))[:19])
         except Exception:  # noqa: BLE001
@@ -161,8 +173,13 @@ def _sales(orders: list) -> dict:
             if not pid:
                 continue
             q, t = int(li.get("quantity") or 0), float(li.get("total") or 0)
-            s = per.setdefault(pid, {"all_90": 0, "zap_90": 0, "zap_rev_90": 0.0, "zap_30": 0})
+            s = per.setdefault(pid, {"all_90": 0, "zap_90": 0, "zap_rev_90": 0.0, "zap_30": 0,
+                                     "site_win": 0, "zap_win": 0})
             s["all_90"] += q
+            if since and d >= since:
+                s["site_win"] += q
+                if is_zap:
+                    s["zap_win"] += q
             if is_zap:
                 s["zap_90"] += q
                 s["zap_rev_90"] += t
@@ -234,6 +251,7 @@ VERDICTS = {
     "shadow":   ("צריך מוצרי צל", 2, "yellow"),
     "title":    ("לא משויך לדגם", 3, "yellow"),
     "show":     ("במלאי ולא בזאפ", 4, "blue"),
+    "unproven": ("קליקים בלי מכירה מזוהה", 5, "gray"),
     "idle":     ("בזאפ בלי קליקים", 5, "gray"),
     "nopage":   ("קטגוריה בלי דפי דגם", 6, "gray"),
     "ok":       ("תקין", 7, "green"),
@@ -249,12 +267,22 @@ def verdict(r: dict) -> tuple:
         return "shadow_parent", ""
     if on_zap and not sellable:
         return "hide_oos", ("משלמים על קליקים למוצר שאי אפשר לקנות" if r["clicks"] else "")
-    if on_zap and r["clicks"] >= CLICK_BURN and not r["zap_90"]:
-        cut = r.get("cut_top5")
-        pre = "0 יח׳ בקופה · " if (r.get("skus") and not r.get("pos_stock")) else ""
-        if cut and cut > 0:
-            return "burn", f"{pre}{r['clicks']} קליקים בלי מכירה — להוריד ₪{int(cut)} לטופ 5, או להסתיר"
-        return "burn", f"{pre}{r['clicks']} קליקים בלי מכירה — בדוק מחיר בדף, או הסתר"
+    f = r.get("fam") or {"clicks": r["clicks"], "zap": r.get("zap_win", 0), "site": 0, "pos": 0}
+    if on_zap and f["clicks"] >= CLICK_BURN and not f["zap"]:
+        # ⚠️ "משלמים בלי למכור" רק בוודאות מלאה (אסי, 21/12/2026): אף הזמנה מזאפ,
+        # **וגם** אף מכירה של המוצר בשום ערוץ — אתר (כל מקור) וקופה (כל הסניפים) —
+        # מתחילת תקופת הקליקים. לקוח שלחץ בזאפ וקנה בוואטסאפ/בטלפון/בחנות לא מזוהה
+        # כמכירת זאפ, ולכן מוצר שנמכר בערוץ אחר הוא "לא מוכח", לא "נשרף".
+        if r.get("pos_ok") and not f["site"] and not f["pos"]:
+            cut = r.get("cut_top5")
+            pre = "0 יח׳ בקופה · " if (r.get("skus") and not r.get("pos_stock")) else ""
+            tail = f"להוריד ₪{int(cut)} לטופ 5, או להסתיר" if cut and cut > 0 else "בדוק מחיר בדף, או הסתר"
+            return "burn", f"{pre}{f['clicks']} קליקים · 0 מכירות בכל הערוצים — {tail}"
+        why = (f"{f['clicks']} קליקים, אף הזמנה לא שויכה לזאפ — אבל נמכרו "
+               f"{f['site']} באתר · {f['pos']} בקופה בתקופה; ייתכן שחלקן מזאפ")
+        if not r.get("pos_ok"):
+            why = f"{f['clicks']} קליקים בלי הזמנה מזאפ — נתוני קופה לא זמינים, לא ניתן לאמת"
+        return "unproven", why
     if r.get("needs_shadow"):
         return "shadow", f"{len(r.get('caps') or [])} נפחים תחת כותרת אחת"
     if on_zap and r["zap_state"] == "nomodel" and not r["is_shadow"]:
@@ -315,9 +343,18 @@ def build() -> dict:
     stock = zap_scan._pos_stock() or {}
     variable = [str(p["id"]) for p in cat if p.get("type") == "variable"]
     var = _variations(variable, beat=lambda m: _beat(m))
+    clk0 = _load(K_CLICKS)
+    since = _parse_d(clk0.get("from")) or (datetime.now() - timedelta(days=30))
+    _beat("קורא מכירות קופה…")
+    try:
+        pos_sold = {k: v.get("qty", 0) for k, v in db.sales_aggregate(since.strftime("%Y-%m-%d")).items()}
+        pos_ok = bool(pos_sold)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap_hub: POS sales failed: %s", e)
+        pos_sold, pos_ok = {}, False
     _beat("קורא הזמנות (90 יום)…")
     try:
-        sales = _sales(_orders(90))
+        sales = _sales(_orders(90), since)
     except Exception as e:  # noqa: BLE001
         logger.warning("zap_hub: orders failed: %s", e)
         sales = {"per": {}, "tot": {}}
@@ -384,6 +421,9 @@ def build() -> dict:
             "clicks": int(by_slug.get(slug, 0)),
             "zap_90": int(s.get("zap_90", 0)), "zap_30": int(s.get("zap_30", 0)),
             "zap_rev_90": round(s.get("zap_rev_90", 0)), "all_90": int(s.get("all_90", 0)),
+            # בחלון הקליקים: מזאפ / כל ההזמנות באתר / קופה (כל הסניפים, לפי המק"טים)
+            "zap_win": int(s.get("zap_win", 0)), "site_win": int(s.get("site_win", 0)),
+            "pos_win": int(round(sum(pos_sold.get(k, 0) for k, _ in skus))),
             # סריקת דף הדגם
             "rank": sc.get("rank"), "sellers": sc.get("sellers"), "low": sc.get("low"),
             "low_seller": sc.get("low_seller"), "cut_top5": sc.get("cut_top5"),
@@ -395,8 +435,23 @@ def build() -> dict:
             len(caps) > 1 and not row["is_shadow_parent"] and not is_shadow
             and (set(cats) & CAP_CATS) and (on_zap or row["in_feed"])))
         row["cost"] = round(row["clicks"] * cpc) if cpc else None
-        row["verdict"], row["why"] = verdict(row)
         rows.append(row)
+
+    # משפחה = אב + מוצרי הצל שלו. ⚠️ הקליק נרשם על כתובת הצל והמכירה על האב (או
+    # להפך) — בלי איחוד, מוצר שנמכר מזאפ דרך הצל שלו נראה "משלמים בלי למכור".
+    fam = {}
+    for r in rows:
+        k = r["parent_id"] if (r["is_shadow"] and r["parent_id"]) else r["id"]
+        f = fam.setdefault(k, {"clicks": 0, "zap": 0, "site": 0, "pos": 0})
+        f["clicks"] += r["clicks"]
+        f["zap"] += r["zap_win"]
+        f["site"] += r["site_win"]
+        f["pos"] = max(f["pos"], r["pos_win"])   # הצל נושא את מק"טי האב — לא לספור פעמיים
+    for r in rows:
+        f = fam[r["parent_id"] if (r["is_shadow"] and r["parent_id"]) else r["id"]]
+        r["fam"] = f
+        r["pos_ok"] = pos_ok
+        r["verdict"], r["why"] = verdict(r)
 
     # קליקים על כתובות שכבר לא מפורסמות באתר — כסף שנשרף
     gone = sorted(([s, n] for s, n in by_slug.items() if n and s not in slug_pid
@@ -431,6 +486,15 @@ def build() -> dict:
             "verdict_labels": {k: {"label": v[0], "prio": v[1], "color": v[2]} for k, v in VERDICTS.items()}}
     db.sales_state_set(K_SNAP, json.dumps(snap, ensure_ascii=False))
     return snap
+
+
+def _parse_d(s):
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(str(s or "").strip(), fmt)
+        except ValueError:
+            pass
+    return None
 
 
 def _num(v):
