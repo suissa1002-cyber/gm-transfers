@@ -2480,7 +2480,13 @@ def _wc_by_sku(sku):
                 x = dict(x, status="trash", name=par.get("name") or x.get("name"))
         return x
     arr = _wc_get("/products", {"sku": sku, "status": "trash", "_fields": _WC_STOCK_FIELDS}) or []
-    return arr[0] if arr else None
+    if not arr:
+        return None
+    x = dict(arr[0], status="trash")
+    if x.get("parent_id"):   # וריאציה בפח — ההורה אולי חי (Xiaomi 15T Pro 512GB, 21/12)
+        par = _wc_get(f"/products/{x['parent_id']}", {"_fields": "id,status"}) or {}
+        x["parent_status"] = par.get("status")
+    return x
 
 
 def _wc_trash_by_name(name):
@@ -2565,8 +2571,15 @@ def chat_invoice_site_stock_apply(tid: int, body: SiteStockIn):
         restored = ""
         if x.get("status") == "trash":
             try:
-                _wc_put(f"/products/{x.get('parent_id') or x['id']}", {"status": "draft"})
-                restored = " (שוחזר מהפח כטיוטה — לבדיקה ופרסום)"
+                if x.get("parent_id") and x.get("parent_status") not in (None, "trash"):
+                    # רק הוריאציה בפח וההורה חי — מחזירים את הוריאציה, ⛔ לא מורידים את ההורה לטיוטה
+                    _wc_put(path, {"status": "publish"})
+                    restored = " (וריאציה שוחזרה מהפח למוצר הקיים)"
+                else:
+                    _wc_put(f"/products/{x.get('parent_id') or x['id']}", {"status": "draft"})
+                    if x.get("parent_id"):
+                        _wc_put(path, {"status": "publish"})
+                    restored = " (שוחזר מהפח כטיוטה — לבדיקה ופרסום)"
             except HTTPException as e:
                 errs.append(f"{sku}: שחזור מהפח נכשל — {e.detail}")
                 continue
