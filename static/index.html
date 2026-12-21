@@ -4162,11 +4162,13 @@ function closeCamera(){
 // כך שאפשר לעבור טאב ולחזור להמשיך בדיוק מאותה נקודה.
 function zapInit(){
   if(!S.zap) S.zap={rows:null,pend:{},q:'',brand:'',state:'',sort:'cut5',sel:{},pendN:0,date:'',
-                    cat:Number(localStorage.getItem('zapCat')||0)||1934,cats:[]};
+                    cat:Number(localStorage.getItem('zapCat')||0)||1934,cats:[],
+                    view:localStorage.getItem('zapView')||'hub',hub:null,hq:'',hv:'',hc:'',hs:'prio',hsel:{}};
   return S.zap;
 }
 async function loadZap(spinner){
   const Z=zapInit();
+  if(Z.view==='hub') return zapHubLoad(spinner);
   if(spinner) showLoading('טוען נתוני זאפ…');
   try{
     const r=await api('/api/zap/report?cat='+Z.cat,null,60000);
@@ -4214,6 +4216,7 @@ function zapState(r){
 }
 function renderZap(){
   const Z=zapInit(), app=document.getElementById('app'); if(!app) return;
+  if(Z.view==='hub') return renderZapHub();
   // ⚠️ המעקב אחרי הסריקה נעצר כשעוזבים את הטאב, וכשחוזרים אליו עם שורות
   // קיימות רק מרנדרנו — הפס קפא על המספר האחרון שנראה והסריקה נראתה
   // תקועה בזמן שהיא רצה בפועל (אסי, 28/07/2026: "נראה שתקוע 24/169").
@@ -4267,6 +4270,7 @@ function renderZap(){
   app.innerHTML=`
     <h1 class="title" style="display:flex;align-items:center;gap:8px">${ico('zap',19)} זאפ — כלי עבודה</h1>
     ${adminTabsHTML()}
+    ${zapViewSwitch()}
     <div class="zk">
       <div><span class="l">בקטלוג</span><span class="v">${Z.rows.length}</span><span class="s">${s.in_feed||0} משודרים · ${s.hidden||0} מוסתרים</span></div>
       ${(()=>{
@@ -4329,6 +4333,188 @@ function renderZap(){
       <button class="zchip${Z.state==='pending'?' on':''}" onclick="zapSet('state','pending')">● ממתין לקופה <b>${Z.pendN}</b></button>
     </div>
     ${zapTable(rows)}`;
+}
+
+// ══════════════════ מרכז ניהול זאפ — כל המוצרים: אתר · קופה · פיד · פאנל זאפ · קליקים · מכירות ══════════════════
+// אסי, 21/12/2026: "אזור ניהול שרואה את כל המוצרים שלנו באתר, בקופה ובזאפ — להציג, להסתיר,
+// ליצור מוצרי צל". לכל שורה המערכת מחשבת **פעולה אחת מומלצת** (verdict, בשרת — zap_hub.py),
+// כך שהמסך הוא תיבת משימות ולא טבלה לפענח. מסך הסריקה הקיים (מיקום/מחיר) נשאר כתצוגה שנייה.
+function zapViewSwitch(){
+  const Z=zapInit(), b=(v,l)=>`<button class="zchip${Z.view===v?' on':''}" onclick="zapSetView('${v}')">${l}</button>`;
+  return `<div class="zchips" style="margin-bottom:10px">${b('hub','🧭 מרכז ניהול — כל המוצרים')}${b('scan','📊 מחירים ומיקום (מכשירים/אוזניות)')}</div>`;
+}
+function zapSetView(v){
+  const Z=zapInit(); if(Z.view===v) return; Z.view=v; try{ localStorage.setItem('zapView',v); }catch(e){}
+  if(v==='hub'){ Z.hub?renderZapHub():zapHubLoad(true); } else { Z.rows?renderZap():loadZap(true); }
+}
+async function zapHubLoad(spinner){
+  const Z=zapInit();
+  if(spinner&&!Z.hub) showLoading('טוען את מרכז הזאפ…');
+  try{ const j=await api('/api/admin/zap/hub',null,60000); Z.hub=j; }
+  catch(e){ Z.hub=Z.hub||{rows:[],error:'טעינה נכשלה'}; }
+  if(spinner) hideLoading();
+  if(S.view==='admin'&&S.adminTab==='zap'&&Z.view==='hub') renderZapHub();
+  clearTimeout(S.zapHubT);
+  if(Z.hub&&Z.hub.progress&&!Z.hub.progress.error) S.zapHubT=setTimeout(()=>{
+    if(S.view==='admin'&&S.adminTab==='zap'&&zapInit().view==='hub') zapHubLoad(false); },5000);
+}
+function zapHubSet(k,v){ const Z=zapInit(); Z[k]=v; renderZapHub(); }
+const ZV_COL={red:'#dc2626',orange:'#ea580c',yellow:'#ca8a04',blue:'#2563eb',green:'#16a34a',gray:'#6b7280',none:'#9ca3af'};
+function zapHubVerdict(r){ const L=(zapInit().hub||{}).verdict_labels||{}; return L[r.verdict]||{label:r.verdict,prio:9,color:'gray'}; }
+function renderZapHub(){
+  const Z=zapInit(), app=document.getElementById('app'); if(!app) return;
+  const H=Z.hub, head=`<h1 class="title" style="display:flex;align-items:center;gap:8px">${ico('zap',19)} זאפ — מרכז ניהול</h1>${adminTabsHTML()}${zapViewSwitch()}`;
+  const P=H&&H.progress;
+  const prog=P?(P.error?`<div class="zpend"><b style="color:var(--red-ink)">הבנייה נכשלה:</b> ${escW(P.error)} <button class="zchip" onclick="zapHubRebuild()">נסה שוב</button></div>`
+      :`<div class="zpend zscan"><div class="h"><b>מעדכן נתונים — ${escW(P.msg||'')}</b><span class="muted">${escW((P.beat||'').slice(11,16))}</span></div><div class="zbarw idle"><i style="width:100%"></i></div></div>`):'';
+  if(!H||!(H.rows||[]).length){ app.innerHTML=head+prog+`<div class="empty">${H&&H.error?escW(H.error):(P?'בונה את התמונה הראשונה (2-4 דקות)…':'טוען…')}</div>`; return; }
+  const s=H.summary||{}, ils=n=>n==null?'—':'₪'+Math.round(n).toLocaleString('en-US'), num=n=>Number(n||0).toLocaleString('en-US');
+  const L=H.verdict_labels||{};
+  const cats=[...new Set(H.rows.flatMap(r=>(r.cats||[]).slice(0,1)))].sort();
+  const qn=t=>String(t||'').toLowerCase().replace(/[^a-z0-9֐-׿]+/g,'');
+  const q=qn(Z.hq);
+  let rows=H.rows.filter(r=>{
+    if(Z.hv==='_todo'){ if((L[r.verdict]||{}).prio>3) return false; }
+    else if(Z.hv==='_clicks'){ if(!r.clicks) return false; }
+    else if(Z.hv==='_hidden'){ if(!r.zap_hidden) return false; }
+    else if(Z.hv==='_shadows'){ if(!(r.is_shadow||r.is_shadow_parent)) return false; }
+    else if(Z.hv && r.verdict!==Z.hv) return false;
+    if(Z.hc && (r.cats||[])[0]!==Z.hc) return false;
+    if(q && !qn(r.name+' '+r.id+' '+(r.zap_name||'')+' '+(r.sku||'')).includes(q)) return false;
+    return true;
+  });
+  const key={prio:r=>(zapHubVerdict(r).prio*1e6)-(r.clicks||0)*100-(r.pos_stock||0),
+             clicks:r=>-(r.clicks||0), sales:r=>-(r.zap_90||0), stock:r=>-(r.pos_stock||0),
+             cost:r=>-((r.clicks||0)-(r.zap_90||0)*50)}[Z.hs]||(r=>0);
+  rows.sort((a,b)=>key(a)-key(b));
+  const vc=s.verdicts||{};
+  const vchip=k=>{ const v=L[k]; if(!v||!vc[k]) return ''; return `<button class="zchip${Z.hv===k?' on':''}" onclick="zapHubSet('hv','${k}')"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${ZV_COL[v.color]};margin-inline-end:5px"></i>${escW(v.label)} <b>${vc[k]}</b></button>`; };
+  const todo=Object.entries(vc).filter(([k])=>(L[k]||{}).prio<=3).reduce((a,[,n])=>a+n,0);
+  const roas=(s.cost&&s.zap_rev_30)?(s.zap_rev_30/s.cost).toFixed(1):null;
+  const age=t=>t?escW(String(t).slice(8,10)+'/'+String(t).slice(5,7)+' '+String(t).slice(11,16)):'—';
+  const nsel=Object.keys(Z.hsel).filter(k=>Z.hsel[k]).length;
+  const LIM=400, shown=rows.slice(0,LIM);
+  app.innerHTML=head+prog+`
+    <div class="zk">
+      <div><span class="l">קליקים בתקופה</span><span class="v">${num(s.clicks)}</span><span class="s">${escW(s.clicks_from||'')}${s.clicks_to?' – '+escW(s.clicks_to):''}${s.cpc?` · ₪${s.cpc} לקליק`:''}</span></div>
+      <div><span class="l">עלות קליקים</span><span class="v">${ils(s.cost)}</span><span class="s">${s.billing&&s.billing.fixed?`+ ₪${s.billing.fixed} קבוע · `:''}<a href="#" onclick="zapHubBilling();return false">עדכן חשבונית</a></span></div>
+      <div><span class="l">הכנסה מזאפ (30 יום)</span><span class="v" style="color:var(--brand)">${ils(s.zap_rev_30)}</span><span class="s">${num(s.zap_orders_30)} הזמנות · 90 יום: ${ils(s.zap_rev_90)}${roas?` · החזר ×${roas}`:''}</span></div>
+      <div class="zkc" onclick="zapHubGone()" title="קליקים ששולמו על מוצרים שירדו מהאתר או שאזלו"><span class="l">🔥 נשרף</span><span class="v" style="color:var(--red-ink)">${s.burned!=null?ils(s.burned):num((s.clicks_gone||0)+(s.clicks_oos||0))+' קל׳'}</span><span class="s">${num(s.clicks_gone)} קליקים על מוצרים שירדו · ${num(s.clicks_oos)} על אזלו — לחץ לרשימה</span></div>
+    </div>
+    <div class="zk" style="margin-top:-4px">
+      <div><span class="l">מוצרים באתר</span><span class="v">${num(s.products)}</span><span class="s">${num(s.in_feed)} בפיד · ${num(s.hidden)} מוסתרים מזאפ</span></div>
+      <div><span class="l">בזאפ (פאנל)</span><span class="v">${num(s.on_zap)}</span><span class="s">${num(s.model)} משויכים לדגם · ${num(s.nomodel)} בלי דגם · ${num(s.nopage)} בלי דפי דגם</span></div>
+      <div><span class="l">לטפל</span><span class="v" style="color:#d97706">${num(todo)}</span><span class="s">פעולה מומלצת ממתינה</span></div>
+      <div><span class="l">עודכן</span><span class="v" style="font-size:15px">${age(H.at)}</span><span class="s">פאנל זאפ: ${age(s.panel_at)} · <a href="#" onclick="zapHubRebuild();return false">רענן עכשיו</a></span></div>
+    </div>
+    <div class="zbar">
+      <select onchange="zapHubSet('hc',this.value)" style="font-weight:700"><option value="">כל הקטגוריות</option>
+        ${cats.map(c=>`<option ${Z.hc===c?'selected':''}>${escW(c)}</option>`).join('')}</select>
+      <input id="zhq" type="search" placeholder="חיפוש שם / מזהה / מק״ט" value="${escW(Z.hq)}"
+        oninput="S.zap.hq=this.value;renderZapHub();const e=document.getElementById('zhq');e.focus();e.setSelectionRange(e.value.length,e.value.length)">
+      <select onchange="zapHubSet('hs',this.value)">
+        ${[['prio','דחיפות'],['clicks','קליקים'],['sales','מכירות מזאפ'],['stock','מלאי קופה']].map(([v,l])=>`<option value="${v}" ${Z.hs===v?'selected':''}>${l}</option>`).join('')}</select>
+      ${nsel?`<button class="zchip" onclick="zapHubBulk(1)">${ico('eyeOff',13)} הסתר ${nsel}</button><button class="zchip" onclick="zapHubBulk(0)">${ico('eye',13)} הצג ${nsel}</button><button class="zchip" onclick="S.zap.hsel={};renderZapHub()">נקה בחירה</button>`:''}
+      <span class="muted" style="margin-inline-start:auto;font-size:12.5px">${rows.length} שורות${rows.length>LIM?` (מוצגות ${LIM})`:''}</span>
+    </div>
+    <div class="zchips">
+      <button class="zchip${!Z.hv?' on':''}" onclick="zapHubSet('hv','')">הכל <b>${H.rows.length}</b></button>
+      <button class="zchip${Z.hv==='_todo'?' on':''}" onclick="zapHubSet('hv','_todo')">⚡ לטפל <b>${todo}</b></button>
+      <span class="zsep"></span>
+      ${['hide_oos','burn','shadow','title','show','idle','nopage','ok','shadow_parent'].map(vchip).join('')}
+      <span class="zsep"></span>
+      <button class="zchip${Z.hv==='_clicks'?' on':''}" onclick="zapHubSet('hv','_clicks')">עם קליקים</button>
+      <button class="zchip${Z.hv==='_hidden'?' on':''}" onclick="zapHubSet('hv','_hidden')">מוסתרים מזאפ</button>
+      <button class="zchip${Z.hv==='_shadows'?' on':''}" onclick="zapHubSet('hv','_shadows')">אב / צל</button>
+    </div>
+    <div class="zwrap"><div class="zscroll"><table class="ztab"><thead><tr>
+      <th style="width:26px"><input type="checkbox" onclick="zapHubSelAll(this.checked)"></th>
+      <th>מוצר</th><th>קופה</th><th>אתר</th><th>זאפ</th><th>מחיר / מיקום</th><th>קליקים</th><th>מזאפ 90י׳</th><th>פעולה מומלצת</th><th></th>
+    </tr></thead><tbody>${shown.map(zapHubRow).join('')}</tbody></table></div></div>`;
+}
+function zapHubRow(r){
+  const Z=zapInit(), v=zapHubVerdict(r), ils=n=>'₪'+Math.round(n).toLocaleString('en-US');
+  const zs={model:['משויך לדגם','p-ok'],nomodel:['בלי דגם','p-warn'],nopage:['בלי דפי דגם','p-off'],
+            feed:['בפיד','p-off'],none:['לא בזאפ','p-off']}[r.zap_state]||['—','p-off'];
+  const site=r.site_stock==='outofstock'?'<span class="zpill p-bad">אזל</span>'
+            :r.site_stock==='onbackorder'?'<span class="zpill p-warn">הזמנה מוקדמת</span>':'<span class="zpill p-ok">במלאי</span>';
+  const kind=r.is_shadow?`<span class="zkind zkind-sh">צל${r.parent_id?' של #'+r.parent_id:''}</span>`
+            :r.is_shadow_parent?`<span class="zkind zkind-par">אב · ${(r.shadows||[]).length} צללים</span>`:'';
+  const pos=r.rank?`<small style="display:block">#${r.rank} מתוך ${r.sellers||'?'}${r.cut_top5>0?` · −${ils(r.cut_top5)} לטופ 5`:''}</small>`:'';
+  const cost=r.cost!=null&&r.clicks?`<small style="display:block;color:var(--txt-3)">${ils(r.cost)}</small>`:'';
+  const hid=r.zap_hidden;
+  // פעולה ראשית לפי ההמלצה — כפתור אחד בולט
+  const main={hide_oos:`<button class="zchip on" onclick="zapVis('${r.id}',1)">הסתר מזאפ</button>`,
+              burn:hid?'':`<button class="zchip on" onclick="zapVis('${r.id}',1)">הסתר מזאפ</button>`,
+              shadow:`<button class="zchip on" onclick="zapPlan('${r.id}')">בדוק וצור צללים</button>`,
+              title:`<button class="zchip on" onclick="zapPlan('${r.id}')">מה צריך לשיוך</button>`,
+              show:`<button class="zchip on" onclick="${hid?`zapVis('${r.id}',0)`:`zapPlan('${r.id}')`}">${hid?'הצג בזאפ':'בדוק התאמה'}</button>`}[r.verdict]||'';
+  return `<tr class="zrow">
+    <td onclick="event.stopPropagation()"><input type="checkbox" ${Z.hsel[r.id]?'checked':''} onchange="S.zap.hsel[${r.id}]=this.checked;renderZapHub()"></td>
+    <td class="zname"><b>${escW(r.name)}</b>${kind}
+      <small>${escW((r.cats||[])[0]||'')} · #${r.id}${r.sku?' · '+escW(r.sku):''}${hid?' · <span style="color:var(--red-ink)">מוסתר מזאפ</span>':''}${r.zap_title?' · כותרת זאפ: '+escW(r.zap_title.slice(0,40)):''}</small>
+      ${r.zap_name&&r.zap_state==='model'?`<small class="zalt">בזאפ: ${escW(r.zap_name.slice(0,70))}</small>`:''}</td>
+    <td class="znum" title="${escW((r.sku_stock||[]).map(x=>(x.label||x.sku)+': '+x.stock).join('\n'))}"><span class="zstock">${r.pos_stock||0}</span><i>יח׳</i>${r.skus?'':'<small style="display:block;color:var(--red-ink)">אין מק״ט</small>'}</td>
+    <td>${site}</td>
+    <td><span class="zpill ${zs[1]}">${zs[0]}</span>${r.in_feed?'':'<small style="display:block;color:var(--txt-3)">לא בפיד</small>'}</td>
+    <td class="znum"><span class="zprice">${r.price?ils(r.price):'—'}</span>${pos}${r.low&&!r.rank?`<small style="display:block">הזול ${ils(r.low)}</small>`:''}</td>
+    <td class="znum"><b>${r.clicks||0}</b>${cost}</td>
+    <td class="znum"><b style="color:${r.zap_90?'var(--brand)':'inherit'}">${r.zap_90||0}</b>${r.zap_rev_90?`<small style="display:block">${ils(r.zap_rev_90)}</small>`:''}</td>
+    <td><span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:${ZV_COL[v.color]}"><i style="width:8px;height:8px;border-radius:50%;background:${ZV_COL[v.color]}"></i>${escW(v.label)}</span>
+      ${r.why?`<small class="zwhy">${escW(r.why)}</small>`:''}<div style="margin-top:4px">${main}</div></td>
+    <td onclick="event.stopPropagation()"><span class="zact">
+      <button class="zib" title="מה צריך כדי להופיע בזאפ — בדיקה מול הדגמים" onclick="zapPlan('${r.id}')">${ico('checkSquare',16)}</button>
+      ${r.type==='variable'&&!r.is_shadow?`<button class="zib" title="צור מוצר צל לתצורה" onclick="zapMakeShadow('${r.id}')">${ico('copy',16)}</button>`:''}
+      <button class="zib${hid?'':' dg'}" title="${hid?'הצג בזאפ':'הסתר מזאפ'}" onclick="zapVis('${r.id}',${hid?0:1})">${ico(hid?'eye':'eyeOff',16)}</button>
+      ${r.url?`<a class="zib" title="פתח באתר" href="${escW(r.url)}" target="_blank" rel="noopener">${ico('extern',16)}</a>`:''}
+      <a class="zib" title="ערוך בווקומרס" href="${escW(WCADMIN)}/wp-admin/post.php?post=${r.id}&action=edit" target="_blank" rel="noopener">${ico('wp',16)}</a>
+      ${r.modelid?`<a class="zib" title="דף הדגם בזאפ" href="https://www.zap.co.il/model.aspx?modelid=${r.modelid}" target="_blank" rel="noopener">${ico('zap',16)}</a>`:''}
+    </span></td></tr>`;
+}
+function zapHubSelAll(on){ const Z=zapInit(); Z.hsel={};
+  if(on) (Z.hub.rows||[]).filter(r=>{ const L=Z.hub.verdict_labels||{};
+    if(Z.hv==='_todo') return (L[r.verdict]||{}).prio<=3; if(Z.hv&&Z.hv[0]!=='_') return r.verdict===Z.hv;
+    if(Z.hc&&(r.cats||[])[0]!==Z.hc) return false; return !Z.hv; }).slice(0,400).forEach(r=>Z.hsel[r.id]=true);
+  renderZapHub(); }
+async function zapHubBulk(hide){
+  const Z=zapInit(), ids=Object.keys(Z.hsel).filter(k=>Z.hsel[k]).map(Number);
+  if(!ids.length) return;
+  const names=ids.slice(0,8).map(id=>{ const r=(Z.hub.rows||[]).find(x=>x.id===id); return '• '+(r?r.name.slice(0,50):id); }).join('\n');
+  if(!confirm(`${hide?'להסתיר מזאפ':'להציג בזאפ'} ${ids.length} מוצרים?\n\n${names}${ids.length>8?'\n…':''}`)) return;
+  showLoading(hide?'מסתיר…':'מציג…');
+  try{
+    const j=await api('/api/admin/zap/visibility-bulk',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({pids:ids,hidden:!!hide})},180000);
+    hideLoading();
+    if(j.ok===false){ toast(j.error||'נכשל',false); return; }
+    (Z.hub.rows||[]).forEach(r=>{ if(Z.hsel[r.id]) r.zap_hidden=!!hide; });
+    Z.hsel={}; toast(`${hide?'הוסתרו':'הוצגו'} ${ids.length} מוצרים — זאפ יתעדכן תוך 6-24 שעות`,true); renderZapHub();
+  }catch(e){ hideLoading(); toast('שגיאת רשת',false); }
+}
+async function zapHubRebuild(){
+  try{ const j=await api('/api/admin/zap/hub/rebuild',{method:'POST'},30000);
+       toast(j.running?'עדכון כבר רץ':'מעדכן נתונים — 2-4 דקות',true); }catch(e){ toast('שגיאת רשת',false); }
+  zapHubLoad(false);
+}
+async function zapHubBilling(){
+  const b=((zapInit().hub||{}).summary||{}).billing||{};
+  const a=prompt('סכום חשבונית זאפ לפני מע״מ (₪):',b.amount||''); if(a===null) return;
+  const f=prompt('מתוכו חיוב קבוע חודשי (₪):',b.fixed!=null?b.fixed:229); if(f===null) return;
+  const per=prompt('תקופה (לדוגמה 24/10–23/11):',b.period||''); if(per===null) return;
+  const cl=prompt('כמות קליקים בחשבונית:',b.clicks||''); if(cl===null) return;
+  try{ const j=await api('/api/admin/zap/billing',{method:'POST',headers:{'Content-Type':'application/json'},
+         body:JSON.stringify({amount:parseFloat(a)||0,fixed:parseFloat(f)||0,period:per,clicks:parseInt(cl)||0})},30000);
+       toast(j.cpc?`עלות לקליק: ₪${j.cpc} — מחשב מחדש`:'נשמר',true); }catch(e){ toast('שגיאת רשת',false); }
+  zapHubLoad(false);
+}
+function zapHubGone(){
+  const H=zapInit().hub||{}, cpc=(H.summary||{}).cpc;
+  const oos=(H.rows||[]).filter(r=>r.verdict==='hide_oos'&&r.clicks).sort((a,b)=>b.clicks-a.clicks);
+  const list=[...(H.gone||[]).map(([s,n])=>`<tr><td>${escW(decodeURIComponent(s))}</td><td>ירד מהאתר</td><td class="znum">${n}</td><td class="znum">${cpc?'₪'+Math.round(n*cpc):''}</td></tr>`),
+              ...oos.map(r=>`<tr><td>${escW(r.name)}</td><td>אזל — עדיין בזאפ</td><td class="znum">${r.clicks}</td><td class="znum">${cpc?'₪'+Math.round(r.clicks*cpc):''}</td></tr>`)].join('');
+  document.getElementById('modalRoot').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:760px;width:94vw"><button class="zchip" style="float:left" onclick="closeModal()">✕</button><h3 style="margin:0 0 8px">🔥 קליקים ששולמו בלי אפשרות למכור</h3>
+    <p class="muted" style="margin:0 0 10px">מוצר שירד מהאתר נשאר בזאפ עד שזאפ סורק את הפיד מחדש. אם זה חוזר — כנראה כתובת ישנה בזאפ, צריך לפנות אליהם.</p>
+    <div style="max-height:60vh;overflow:auto"><table class="ztab"><thead><tr><th>מוצר / כתובת</th><th>מצב</th><th>קליקים</th><th>עלות</th></tr></thead><tbody>${list}</tbody></table></div></div></div>`;
 }
 function zapPendBox(){
   const Z=zapInit(), rows=Object.values(Z.pend), ils=n=>'₪'+Number(n||0).toLocaleString('en-US');
@@ -4514,7 +4700,9 @@ function zapDone(r, serverName, msg){
 // ⚠️ לפי זהות ולא לפי מיקום: הטבלה מרנדרת רשימה מסוננת/ממוינת, ולכן אינדקס
 // השורה המוצגת אינו האינדקס ב-Z.rows — לחיצה על "ערוך מחיר" בשורה הראשונה
 // פתחה את הדגם השגוי (אסי, 27/07/2026).
-function zapRow(rid){ return (zapInit().rows||[]).find(r=>zapRid(r)===String(rid)); }
+function zapRow(rid){ const Z=zapInit();
+  return (Z.view==='hub'&&Z.hub&&(Z.hub.rows||[]).find(r=>String(r.id)===String(rid)))
+      || (Z.rows||[]).find(r=>zapRid(r)===String(rid)); }
 
 // חיווי "בוצע אצלנו — ממתין לזאפ". ⚠️ בלי זה אי אפשר לדעת מהטבלה על מה כבר
 // עבדת: שינוי כותרת נכנס לתוקף מיד אצלנו, אבל השורה נראית בדיוק כמו קודם

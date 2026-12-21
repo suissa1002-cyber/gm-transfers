@@ -1,0 +1,444 @@
+"""מרכז ניהול זאפ — שורה אחת לכל מוצר באתר, עם כל מה שידוע עליו:
+
+    אתר (WooCommerce) · קופה (מלאי לפי מק"ט) · הפיד (מה זאפ מקבל) · פאנל הסוחר
+    של זאפ (השיוך הרשמי לדגם) · קליקים · מכירות שהגיעו מזאפ · סריקת דפי הדגם
+    (מיקום / הזול / כמה לחתוך לטופ 5 — קיים למכשירים ולאוזניות)
+
+ולכל שורה **פעולה אחת מומלצת** (`verdict`) — כדי שהמסך יהיה תיבת משימות ולא טבלה
+לפענח (אסי, 21/12/2026: "אזור ניהול שרואה את כל המוצרים שלנו באתר, בקופה ובזאפ").
+
+⚠️ למה הפאנל הוא מקור-האמת לשיוך: הסריקה שלנו מנחשת לפי דפי הדגם ומצאה 29 מכשירים
+רשומים, בזמן שבפאנל הסוחר זאפ עצמו מדווח לכל מוצר "משויך לדגם X" / "לא נמצא דגם
+מתאים" / "קטגוריה ללא עמוד דגם". הסריקה נשארת למחיר ולמיקום בלבד.
+
+⚠️ למה קליקים ומכירות: בבדיקה הראשונה (21/12) 482 מתוך 3,478 קליקים בחודש הלכו
+ל-GTA 6 ל-PS5 (2 מכירות), ו-395 קליקים הלכו למוצרים שכבר לא מפורסמים באתר.
+בלי שני המספרים האלה אי אפשר להחליט על מה משלמים.
+
+הבנייה כבדה (~340 מוצרים משתנים → בקשת וריאציות לכל אחד), ולכן היא רצה ברקע
+ונשמרת כתמונת מצב (`zap_hub:snap`); המסך קורא את התמונה.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+
+import requests
+
+import db
+
+logger = logging.getLogger("transfers.zaphub")
+
+K_SNAP = "zap_hub:snap"
+K_PROG = "zap_hub:progress"
+K_PANEL = "zap_panel:products"     # {at, rows:[{pid, state, modelid, zap_name, price, sog}]}
+K_CLICKS = "zap_panel:clicks"      # {at, from, to, by_slug:{slug:n}, total}
+K_BILLING = "zap_hub:billing"      # {amount, fixed, clicks, period, cpc}
+
+CLICK_BURN = 20                    # קליקים בתקופה בלי אף מכירה = "משלמים בלי למכור"
+CAP_CATS = {"מכשירים", "טאבלטים"}   # תחומים שבהם נפח מבדיל בין דגמים (מוצרי צל)
+
+
+# ───────────────────────────── WooCommerce ─────────────────────────────
+def _wc():
+    base = os.getenv("WC_STORE_URL", "https://greenmobile.co.il").rstrip("/")
+    return base, (os.getenv("WC_CONSUMER_KEY", ""), os.getenv("WC_CONSUMER_SECRET", ""))
+
+
+_META_KEEP = ("_woocommerce_zap_disable", "_woocommerce_zap_product_name", "gm_parent_product_id")
+
+
+def _catalog_all() -> list:
+    """כל המוצרים המפורסמים — כל הקטגוריות, כולל מוסתרים מזאפ וכולל מוצרי צל."""
+    base, auth = _wc()
+    out, page = [], 1
+    while page <= 30:
+        r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=90, params={
+            "status": "publish", "per_page": 100, "page": page, "_fields":
+            "id,name,slug,type,sku,price,permalink,stock_status,catalog_visibility,"
+            "categories,meta_data,external_url"})
+        rows = r.json() if r.ok else []
+        if not isinstance(rows, list) or not rows:
+            break
+        for p in rows:
+            p["meta"] = {m["key"]: str(m["value"]) for m in (p.pop("meta_data", None) or [])
+                         if m.get("key") in _META_KEEP}
+        out += rows
+        page += 1
+    return out
+
+
+def _variations(pids: list, beat=None) -> dict:
+    """מזהה מוצר משתנה → [{sku, label, cap}] — בבקשה אחת למוצר, 8 במקביל."""
+    import zap_price
+    base, auth = _wc()
+
+    def one(pid):
+        try:
+            r = requests.get(f"{base}/wp-json/wc/v3/products/{pid}/variations", auth=auth,
+                             timeout=60, params={"per_page": 100, "_fields": "sku,attributes,stock_status"})
+            rows = r.json() if r.ok else []
+        except Exception:  # noqa: BLE001
+            rows = []
+        out = []
+        for v in rows if isinstance(rows, list) else []:
+            attrs = v.get("attributes") or []
+            out.append({"sku": str(v.get("sku") or ""),
+                        "label": ", ".join(str(a.get("option") or "") for a in attrs if a.get("option")),
+                        "cap": zap_price._cap_from_attrs(attrs) or "",
+                        "instock": v.get("stock_status") != "outofstock"})
+        return pid, out
+
+    res, done = {}, 0
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for pid, rows in ex.map(one, pids):
+            res[pid] = rows
+            done += 1
+            if beat and done % 20 == 0:
+                beat(f"קורא וריאציות… {done}/{len(pids)}")
+    return res
+
+
+def _orders(days: int = 90) -> list:
+    base, auth = _wc()
+    after = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%dT00:00:00")
+    out, page = [], 1
+    while page <= 40:
+        r = requests.get(f"{base}/wp-json/wc/v3/orders", auth=auth, timeout=90, params={
+            "after": after, "per_page": 100, "page": page, "status": "any",
+            "_fields": "id,date_created,status,total,line_items,meta_data"})
+        rows = r.json() if r.ok else []
+        if not isinstance(rows, list) or not rows:
+            break
+        out += rows
+        page += 1
+    return out
+
+
+_DEAD = {"cancelled", "failed", "pending", "refunded", "trash", "checkout-draft"}
+
+
+def _sales(orders: list) -> dict:
+    """מכירות לפי מוצר: מזאפ (מקור ההזמנה zap.co.il) ומכל הערוצים — 30 ו-90 יום."""
+    now = datetime.now()
+    per = {}
+    tot = {"zap_orders_90": 0, "zap_rev_90": 0.0, "zap_orders_30": 0, "zap_rev_30": 0.0}
+    for o in orders:
+        if o.get("status") in _DEAD:
+            continue
+        meta = {m["key"]: str(m["value"]) for m in (o.get("meta_data") or [])}
+        src = (meta.get("_wc_order_attribution_utm_source") or "").lower()
+        is_zap = "zap.co.il" in src or src == "zap"
+        try:
+            d = datetime.fromisoformat(str(o.get("date_created"))[:19])
+        except Exception:  # noqa: BLE001
+            continue
+        r30 = (now - d).days <= 30
+        if is_zap:
+            tot["zap_orders_90"] += 1
+            tot["zap_rev_90"] += float(o.get("total") or 0)
+            if r30:
+                tot["zap_orders_30"] += 1
+                tot["zap_rev_30"] += float(o.get("total") or 0)
+        for li in o.get("line_items") or []:
+            pid = str(li.get("product_id") or "")
+            if not pid:
+                continue
+            q, t = int(li.get("quantity") or 0), float(li.get("total") or 0)
+            s = per.setdefault(pid, {"all_90": 0, "zap_90": 0, "zap_rev_90": 0.0, "zap_30": 0})
+            s["all_90"] += q
+            if is_zap:
+                s["zap_90"] += q
+                s["zap_rev_90"] += t
+                if r30:
+                    s["zap_30"] += q
+    tot["zap_rev_90"] = round(tot["zap_rev_90"])
+    tot["zap_rev_30"] = round(tot["zap_rev_30"])
+    return {"per": per, "tot": tot}
+
+
+# ───────────────────────────── פאנל זאפ ─────────────────────────────
+def panel_import(products: list | None = None, clicks: dict | None = None,
+                 period_from: str = "", period_to: str = "", source: str = "manual") -> dict:
+    """שמירת נתוני פאנל הסוחר. products: [{pid, state, modelid?, zap_name?, price?, sog?}]
+    כש-state ∈ model / nomodel / nopage. clicks: {slug: n} לתקופת החיוב."""
+    at = datetime.now().isoformat(timespec="seconds")
+    out = {"ok": True}
+    if products is not None:
+        rows, seen = [], {}
+        for p in products:
+            try:
+                pid = int(p.get("pid"))
+            except (TypeError, ValueError):
+                continue
+            st = p.get("state") or "nomodel"
+            # אותו מוצר מופיע בכמה קטגוריות בפאנל — שיוך לדגם גובר
+            if pid in seen and not (st == "model" and seen[pid]["state"] != "model"):
+                continue
+            seen[pid] = {"pid": pid, "state": st, "modelid": int(p.get("modelid") or 0) or None,
+                         "zap_name": str(p.get("zap_name") or "")[:160],
+                         "price": p.get("price"), "sog": str(p.get("sog") or "")[:60]}
+        rows = list(seen.values())
+        db.sales_state_set(K_PANEL, json.dumps({"at": at, "source": source, "rows": rows},
+                                               ensure_ascii=False))
+        out["products"] = len(rows)
+    if clicks is not None:
+        by = {urllib.parse.unquote(str(k)): int(v) for k, v in clicks.items() if str(v).isdigit()}
+        db.sales_state_set(K_CLICKS, json.dumps({"at": at, "source": source, "from": period_from,
+                                                 "to": period_to, "by_slug": by,
+                                                 "total": sum(by.values())}, ensure_ascii=False))
+        out["clicks"] = sum(by.values())
+    return out
+
+
+def _load(k: str) -> dict:
+    try:
+        return json.loads(db.sales_state_get(k) or "{}") or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def billing_set(amount: float, fixed: float = 0, clicks: int = 0, period: str = "") -> dict:
+    """סכום חשבונית זאפ לתקופה → עלות לקליק. ⚠️ החיוב הקבוע לא נכנס לעלות-לקליק:
+    הוא משולם גם בלי אף קליק, ולכן הוא לא שיקול בהחלטה על מוצר בודד."""
+    clicks = clicks or int(_load(K_CLICKS).get("total") or 0)
+    var = max(float(amount or 0) - float(fixed or 0), 0)
+    cpc = round(var / clicks, 2) if clicks else None
+    d = {"amount": amount, "fixed": fixed, "clicks": clicks, "period": period, "cpc": cpc,
+         "at": datetime.now().isoformat(timespec="seconds")}
+    db.sales_state_set(K_BILLING, json.dumps(d, ensure_ascii=False))
+    return {"ok": True, **d}
+
+
+# ───────────────────────────── הכרעה ─────────────────────────────
+VERDICTS = {
+    # קוד: (תווית, עדיפות — נמוך=דחוף, צבע)
+    "hide_oos": ("להסתיר — אין מלאי", 0, "red"),
+    "burn":     ("משלמים בלי למכור", 1, "orange"),
+    "shadow":   ("צריך מוצרי צל", 2, "yellow"),
+    "title":    ("לא משויך לדגם", 3, "yellow"),
+    "show":     ("במלאי ולא בזאפ", 4, "blue"),
+    "idle":     ("בזאפ בלי קליקים", 5, "gray"),
+    "nopage":   ("קטגוריה בלי דפי דגם", 6, "gray"),
+    "ok":       ("תקין", 7, "green"),
+    "shadow_parent": ("מיוצג ע״י מוצרי צל", 8, "gray"),
+    "off":      ("לא רלוונטי", 9, "none"),
+}
+
+
+def verdict(r: dict) -> tuple:
+    sellable = r["site_stock"] in ("instock", "onbackorder")
+    on_zap = r["on_zap"]
+    if r.get("is_shadow_parent") and not on_zap:
+        return "shadow_parent", ""
+    if on_zap and not sellable:
+        return "hide_oos", ("משלמים על קליקים למוצר שאי אפשר לקנות" if r["clicks"] else "")
+    if on_zap and r["clicks"] >= CLICK_BURN and not r["zap_90"]:
+        cut = r.get("cut_top5")
+        pre = "0 יח׳ בקופה · " if (r.get("skus") and not r.get("pos_stock")) else ""
+        if cut and cut > 0:
+            return "burn", f"{pre}{r['clicks']} קליקים בלי מכירה — להוריד ₪{int(cut)} לטופ 5, או להסתיר"
+        return "burn", f"{pre}{r['clicks']} קליקים בלי מכירה — בדוק מחיר בדף, או הסתר"
+    if r.get("needs_shadow"):
+        return "shadow", f"{len(r.get('caps') or [])} נפחים תחת כותרת אחת"
+    if on_zap and r["zap_state"] == "nomodel" and not r["is_shadow"]:
+        return "title", "זאפ לא מצא דגם — כותרת לזאפ / מרשם"
+    if not on_zap and sellable and not r["is_shadow"]:
+        if r["zap_hidden"]:
+            return "show", "מוסתר אצלנו — להחזיר?"
+        return "show", ("לא נשלח בפיד" if not r["in_feed"] else "בפיד, טרם הופיע בפאנל")
+    if on_zap and r["zap_state"] == "nopage":
+        return "nopage", ""
+    if on_zap and not r["clicks"] and not r["zap_90"]:
+        return "idle", ""
+    if on_zap:
+        return "ok", ""
+    return "off", ""
+
+
+# ───────────────────────────── בנייה ─────────────────────────────
+def _beat(msg: str, done: int = 0, total: int = 0):
+    db.sales_state_set(K_PROG, json.dumps({"msg": msg, "done": done, "total": total,
+                                           "beat": datetime.now().isoformat(timespec="seconds")},
+                                          ensure_ascii=False))
+
+
+def build() -> dict:
+    import zap_price
+    import zap_scan
+    _beat("קורא את הקטלוג…")
+    cat = _catalog_all()
+    if not cat:
+        raise RuntimeError("הקטלוג ריק — WooCommerce לא זמין?")
+    _beat("קורא את הפיד…")
+    feed = {}
+    try:
+        feed = {str(f.get("num")): f for f in (zap_price.feed(0) or []) if f.get("num")}
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap_hub: feed failed: %s", e)
+    _beat("קורא מוצרי צל…")
+    try:
+        shmap = zap_price.shadow_map() or {}
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap_hub: shadow_map failed: %s", e)
+        shmap = {}
+    _beat("קורא מלאי קופה…")
+    stock = zap_scan._pos_stock() or {}
+    variable = [str(p["id"]) for p in cat if p.get("type") == "variable"]
+    var = _variations(variable, beat=lambda m: _beat(m))
+    _beat("קורא הזמנות (90 יום)…")
+    try:
+        sales = _sales(_orders(90))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap_hub: orders failed: %s", e)
+        sales = {"per": {}, "tot": {}}
+    panel = _load(K_PANEL)
+    pmap = {str(r["pid"]): r for r in panel.get("rows") or []}
+    clk = _load(K_CLICKS)
+    by_slug = clk.get("by_slug") or {}
+    bill = _load(K_BILLING)
+    cpc = bill.get("cpc")
+    # סריקת דפי הדגם (מכשירים/אוזניות) — מיקום, הזול, כמה לחתוך
+    scan = {}
+    for c in zap_scan.ZAP_CATS:
+        try:
+            for r in (zap_scan.latest(c) or {}).get("rows") or []:
+                pid = str(r.get("product_id") or r.get("id") or "")
+                if pid and pid not in scan:
+                    scan[pid] = r
+        except Exception:  # noqa: BLE001
+            pass
+
+    shadow_ids = {str(sh["id"]) for v in shmap.values() for sh in v}
+    slug_pid = {}
+    rows = []
+    for p in cat:
+        pid = str(p["id"])
+        slug = urllib.parse.unquote(p.get("slug") or "")
+        slug_pid[slug] = pid
+        meta = p.get("meta") or {}
+        is_shadow = pid in shadow_ids or bool(meta.get("gm_parent_product_id"))
+        vs = var.get(pid) or []
+        if p.get("type") == "variable":
+            skus = [(v["sku"], v["label"]) for v in vs if v["sku"]]
+        elif is_shadow and meta.get("gm_parent_product_id"):
+            cap = zap_price._cap_slug(p.get("external_url") or "") or ""
+            skus = [(v["sku"], v["label"]) for v in var.get(meta["gm_parent_product_id"]) or []
+                    if v["sku"] and (not cap or v["cap"] == cap)]
+        else:
+            skus = [(str(p.get("sku")), "")] if p.get("sku") else []
+        pos = sum(int(stock.get(k, 0) or 0) for k, _ in skus)
+        caps = sorted({v["cap"] for v in vs if v["cap"]})
+        cats = [c.get("name") for c in (p.get("categories") or [])]
+        pr = panel and pmap.get(pid)
+        sc = scan.get(pid) or {}
+        s = sales["per"].get(pid) or {}
+        f = feed.get(pid)
+        on_zap = bool(pr) if panel else bool(f)
+        row = {
+            "id": int(pid), "name": p.get("name") or "", "type": p.get("type"),
+            "sku": skus[0][0] if len(skus) == 1 else "",
+            "cats": cats[:3], "price": _num(p.get("price")), "url": p.get("permalink"),
+            "site_stock": p.get("stock_status"), "cat_hidden": p.get("catalog_visibility") in ("hidden", "search"),
+            "pos_stock": pos, "skus": len(skus),
+            "sku_stock": [{"sku": k, "label": lab, "stock": int(stock.get(k, 0) or 0)} for k, lab in skus][:12],
+            "in_feed": bool(f), "zap_hidden": meta.get("_woocommerce_zap_disable") == "yes",
+            "zap_title": meta.get("_woocommerce_zap_product_name") or "",
+            "is_shadow": is_shadow, "parent_id": int(meta["gm_parent_product_id"]) if meta.get("gm_parent_product_id", "").isdigit() else None,
+            "shadows": [int(sh["id"]) for sh in shmap.get(pid) or []],
+            "is_shadow_parent": bool(shmap.get(pid)),
+            "caps": caps,
+            "on_zap": on_zap,
+            "zap_state": (pr or {}).get("state") if pr else ("feed" if f else "none"),
+            "modelid": (pr or {}).get("modelid") or sc.get("modelid"),
+            "zap_name": (pr or {}).get("zap_name") or "",
+            "clicks": int(by_slug.get(slug, 0)),
+            "zap_90": int(s.get("zap_90", 0)), "zap_30": int(s.get("zap_30", 0)),
+            "zap_rev_90": round(s.get("zap_rev_90", 0)), "all_90": int(s.get("all_90", 0)),
+            # סריקת דף הדגם
+            "rank": sc.get("rank"), "sellers": sc.get("sellers"), "low": sc.get("low"),
+            "low_seller": sc.get("low_seller"), "cut_top5": sc.get("cut_top5"),
+            "gap_pct": sc.get("gap_pct"), "scan_reason": sc.get("reason") or "",
+            "scan_cat": 1963 if sc and str(sc.get("cat")) == "1963" else (1934 if sc else None),
+        }
+        # צריך צללים: כמה נפחים, בתחום שבו נפח מבדיל, ואין צללים — או שהסריקה אמרה זאת
+        row["needs_shadow"] = bool(sc.get("reason_code") == "needs_shadow" or (
+            len(caps) > 1 and not row["is_shadow_parent"] and not is_shadow
+            and (set(cats) & CAP_CATS) and (on_zap or row["in_feed"])))
+        row["cost"] = round(row["clicks"] * cpc) if cpc else None
+        row["verdict"], row["why"] = verdict(row)
+        rows.append(row)
+
+    # קליקים על כתובות שכבר לא מפורסמות באתר — כסף שנשרף
+    gone = sorted(([s, n] for s, n in by_slug.items() if n and s not in slug_pid
+                   and not s.startswith("NAME:")), key=lambda x: -x[1])
+    vc = {}
+    for r in rows:
+        vc[r["verdict"]] = vc.get(r["verdict"], 0) + 1
+    tclk = int(clk.get("total") or 0)
+    gone_n = sum(n for _, n in gone)
+    oos_clk = sum(r["clicks"] for r in rows if r["verdict"] == "hide_oos")
+    summary = {
+        "products": len(rows),
+        "on_zap": sum(1 for r in rows if r["on_zap"]),
+        "model": sum(1 for r in rows if r["zap_state"] == "model"),
+        "nomodel": sum(1 for r in rows if r["zap_state"] == "nomodel"),
+        "nopage": sum(1 for r in rows if r["zap_state"] == "nopage"),
+        "hidden": sum(1 for r in rows if r["zap_hidden"]),
+        "in_feed": sum(1 for r in rows if r["in_feed"]),
+        "clicks": tclk, "clicks_gone": gone_n, "clicks_oos": oos_clk,
+        "clicks_from": clk.get("from"), "clicks_to": clk.get("to"),
+        "cpc": cpc, "cost": round(tclk * cpc) if cpc else None,
+        "burned": round((gone_n + oos_clk) * cpc) if cpc else None,
+        "billing": bill or None,
+        **(sales.get("tot") or {}),
+        "verdicts": vc,
+        "panel_at": panel.get("at"), "clicks_at": clk.get("at"),
+        "sources": {"catalog": len(cat), "feed": len(feed), "panel": len(pmap),
+                    "pos": len(stock), "scan": len(scan), "shadows": len(shadow_ids)},
+    }
+    snap = {"at": datetime.now().isoformat(timespec="seconds"), "rows": rows,
+            "gone": gone[:200], "summary": summary,
+            "verdict_labels": {k: {"label": v[0], "prio": v[1], "color": v[2]} for k, v in VERDICTS.items()}}
+    db.sales_state_set(K_SNAP, json.dumps(snap, ensure_ascii=False))
+    return snap
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def job():
+    try:
+        build()
+    except Exception as e:  # noqa: BLE001
+        logger.exception("zap_hub build failed")
+        db.sales_state_set(K_PROG, json.dumps({"error": str(e)[:200],
+                                               "beat": datetime.now().isoformat(timespec="seconds")},
+                                              ensure_ascii=False))
+        return
+    db.sales_state_set(K_PROG, "")
+
+
+def latest() -> dict:
+    return _load(K_SNAP)
+
+
+def progress() -> dict:
+    p = _load(K_PROG)
+    if p and p.get("beat") and not p.get("error"):
+        try:
+            if (datetime.now() - datetime.fromisoformat(p["beat"])).total_seconds() > 300:
+                db.sales_state_set(K_PROG, "")       # ת'רד שמת (deploy באמצע)
+                return {}
+        except Exception:  # noqa: BLE001
+            pass
+    return p

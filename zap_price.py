@@ -689,7 +689,8 @@ def feed(cat: int = 1934) -> list:
         logger.warning("zap feed: ZAP_FEED_KEY missing")
         return []
     try:
-        r = requests.get(f"{base}/zap/", params={"product_cat": cat}, timeout=90,
+        # cat=0 = הפיד המלא (כל הקטגוריות) — למרכז הניהול (zap_hub). ⚠️ product_cat=0 מחזיר ריק.
+        r = requests.get(f"{base}/zap/", params=({"product_cat": cat} if cat else {}), timeout=120,
                          headers={"x-gm-feed": key, "User-Agent": "GreenOS/1.0"})
         r.raise_for_status()
         root = ET.fromstring(r.content)

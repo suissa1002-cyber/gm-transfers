@@ -17624,6 +17624,85 @@ def zap_set_zap_title(body: ZapTitleIn, x_admin_key: Optional[str] = Header(None
     import zap_price
     return zap_price.zap_title(body.pid, body.name)
 
+# ───────────── מרכז ניהול זאפ (zap_hub) — אתר + קופה + פיד + פאנל + קליקים + מכירות ─────────────
+@app.get("/api/admin/zap/hub")
+def zap_hub_get(x_admin_key: Optional[str] = Header(None)):
+    """תמונת המרכז האחרונה + התקדמות בנייה. ⚠️ תמונה בת יותר מ-6 שעות נבנית
+    מחדש ברקע אוטומטית — כדי שהמסך לא יציג מלאי של אתמול כהמלצה להיום."""
+    _require_admin(x_admin_key)
+    import zap_hub
+    snap, prog = zap_hub.latest(), zap_hub.progress()
+    stale = True
+    if snap.get("at"):
+        try:
+            stale = (datetime.now() - datetime.fromisoformat(snap["at"])).total_seconds() > 6 * 3600
+        except Exception:  # noqa: BLE001
+            pass
+    if stale and not (prog and not prog.get("error")):
+        _zap_hub_start()
+        prog = zap_hub.progress()
+    return {"ok": bool(snap.get("rows")), **snap, "progress": prog or None, "stale": stale}
+
+
+def _zap_hub_start():
+    import threading
+    import zap_hub
+    zap_hub._beat("מתחיל…")
+    threading.Thread(target=zap_hub.job, name="zap-hub", daemon=True).start()
+
+
+@app.post("/api/admin/zap/hub/rebuild")
+def zap_hub_rebuild(x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import zap_hub
+    p = zap_hub.progress()
+    if p and not p.get("error"):
+        return {"ok": False, "running": True, "progress": p}
+    _zap_hub_start()
+    return {"ok": True, "started": True}
+
+
+class ZapPanelIn(BaseModel):
+    products: Optional[list] = None      # [{pid, state: model|nomodel|nopage, modelid, zap_name, price, sog}]
+    clicks: Optional[dict] = None        # {slug: n} — תקופת החיוב הנוכחית
+    period_from: str = ""
+    period_to: str = ""
+    source: str = "manual"
+
+
+@app.post("/api/admin/zap/panel-import")
+def zap_panel_import(body: ZapPanelIn, x_admin_key: Optional[str] = Header(None)):
+    """קליטת נתוני פאנל הסוחר של זאפ (sa.zap.co.il). ⚠️ הפאנל דורש כניסה בטלפון
+    + קוד SMS + reCAPTCHA, ולכן השרת לא יכול להתחבר אליו לבד — הנתונים נדחפים
+    מדפדפן מחובר. אחרי קליטה המרכז נבנה מחדש."""
+    _require_admin(x_admin_key)
+    import zap_hub
+    r = zap_hub.panel_import(body.products, body.clicks, body.period_from, body.period_to, body.source)
+    p = zap_hub.progress()
+    if not (p and not p.get("error")):
+        _zap_hub_start()
+    return r
+
+
+class ZapBillingIn(BaseModel):
+    amount: float
+    fixed: float = 0
+    clicks: int = 0
+    period: str = ""
+
+
+@app.post("/api/admin/zap/billing")
+def zap_billing(body: ZapBillingIn, x_admin_key: Optional[str] = Header(None)):
+    """סכום חשבונית זאפ → עלות לקליק (בלי החיוב הקבוע)."""
+    _require_admin(x_admin_key)
+    import zap_hub
+    r = zap_hub.billing_set(body.amount, body.fixed, body.clicks, body.period)
+    p = zap_hub.progress()
+    if not (p and not p.get("error")):
+        _zap_hub_start()
+    return r
+
+
 @app.get("/api/admin/zap/feed")
 def zap_feed(cat: int = 1934, x_admin_key: Optional[str] = Header(None)):
     """הפיד החי שנשלח לזאפ — מקור-האמת למה שזאפ בכלל רואה."""
