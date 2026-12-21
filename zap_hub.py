@@ -73,6 +73,17 @@ def _catalog_all() -> list:
     return out
 
 
+def _top_cats() -> list:
+    base, auth = _wc()
+    try:
+        r = requests.get(f"{base}/wp-json/wc/v3/products/categories", auth=auth, timeout=60,
+                         params={"parent": 0, "per_page": 100, "hide_empty": "true", "_fields": "id,name,count"})
+        return [c for c in (r.json() if r.ok else []) if c.get("count")]
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap_hub: top cats failed: %s", e)
+        return []
+
+
 def _variations(pids: list, beat=None) -> dict:
     """מזהה מוצר משתנה → [{sku, label, cap}] — בבקשה אחת למוצר, 8 במקביל."""
     import zap_price
@@ -276,11 +287,24 @@ def build() -> dict:
     if not cat:
         raise RuntimeError("הקטלוג ריק — WooCommerce לא זמין?")
     _beat("קורא את הפיד…")
+    # ⚠️ הפיד בלי product_cat מחזיר ריק — קוראים לכל קטגוריית-על בנפרד (במקביל)
+    tops = sorted({c["id"] for c in _top_cats()})
     feed = {}
-    try:
-        feed = {str(f.get("num")): f for f in (zap_price.feed(0) or []) if f.get("num")}
-    except Exception as e:  # noqa: BLE001
-        logger.warning("zap_hub: feed failed: %s", e)
+
+    def _f(c):
+        try:
+            return zap_price.feed(c) or []
+        except Exception as e:  # noqa: BLE001
+            logger.warning("zap_hub: feed %s failed: %s", c, e)
+            return []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for rows_ in ex.map(_f, tops):
+            for f in rows_:
+                if f.get("num"):
+                    feed[str(f["num"])] = f
+    if tops and not feed:
+        # תחזוקה בוורדפרס / מפתח חסר — לא מסמנים 886 מוצרים "לא בפיד"
+        raise RuntimeError("הפיד של זאפ ריק בכל הקטגוריות — נסה שוב בעוד כמה דקות")
     _beat("קורא מוצרי צל…")
     try:
         shmap = zap_price.shadow_map() or {}
