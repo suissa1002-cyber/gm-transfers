@@ -4390,10 +4390,10 @@ const ZH_SCOPES=[
 const ZH_WORTH=[
   ['lose','🔴 לא משתלם','#dc2626','משלמים על קליקים ואין מכירה בשום ערוץ (אתר/קופה/זאפ) — או שהמוצר אזל. כדאי להסתיר (או להוריד מחיר).',
      r=>r.verdict==='burn'||r.verdict==='hide_oos'],
-  ['fix','🛠 צריך תיקון','#ca8a04','לא משויך לדגם בזאפ או כמה נפחים תחת כותרת אחת — לכן כמעט לא מקבל קליקים. צור מוצר צל / תקן כותרת.',
-     r=>r.verdict==='shadow'||r.verdict==='title'],
   ['win','✅ משתלם','#16a34a','נמכר דרך זאפ בתקופה. להשאיר.',
      r=>((r.fam||{}).zap||r.zap_win||0)>0],
+  ['fix','🛠 צריך תיקון','#ca8a04','לא משויך לדגם בזאפ או כמה נפחים תחת כותרת אחת — לכן כמעט לא מקבל קליקים. צור מוצר צל / תקן כותרת.',
+     r=>r.verdict==='shadow'||r.verdict==='title'],
   ['unclear','🤔 לא מוכח','#6b7280','יש קליקים, אף הזמנה לא סומנה כמזאפ — אבל המוצר נמכר באתר/בקופה, אולי מלקוחות זאפ. לשקול.',
      r=>r.verdict==='unproven'],
   ['few','💧 מעט קליקים, בלי מכירה','#2563eb','פחות מ-20 קליקים ועוד אין מכירה מזאפ. עלות נמוכה — לעקוב.',
@@ -4505,7 +4505,7 @@ function zapHubRow(r){
       ${r.zap_rev_90?`<small style="display:block">מזאפ 90 י׳: ${ils(r.zap_rev_90)}</small>`:''}</td>
     <td>${w?`<span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:${w[2]}">${escW(w[1])}</span>`
           :`<span style="font-weight:700;color:${ZV_COL[v.color]}">${escW(v.label)}</span>`}
-      ${r.why?`<small class="zwhy">${escW(r.why)}</small>`:''}</td>
+      ${r.why?`<small class="zwhy" title="${escW(r.why)}">${escW(r.why)}</small>`:''}</td>
     <td onclick="event.stopPropagation()"><div class="zhacts">${acts}</div><span class="zact" style="margin-top:4px">
       ${r.url?`<a class="zib" title="פתח באתר" href="${escW(r.url)}" target="_blank" rel="noopener">${ico('extern',15)}</a>`:''}
       <a class="zib" title="ערוך בווקומרס" href="${escW(WCADMIN)}/wp-admin/post.php?post=${r.id}&action=edit" target="_blank" rel="noopener">${ico('wp',15)}</a>
