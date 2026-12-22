@@ -48,10 +48,46 @@ def url_attrs(url: str) -> dict:
     return out
 
 
+# גודל שצמוד לשם הדגם ("Redmi Pad SE 8.7״") הוא חלק מהשם; "מסך 6.59״" הוא מפרט
+_INCH = re.compile(r"([A-Za-z][A-Za-z0-9+\-.&' ]*?)\s+(\d{1,2}(?:\.\d{1,2})?)\s*(?:[\"״”“״″’]|''|inch|אינ)", re.I)
+_CELL = {"lte", "cellular", "4g", "5g"}
+
+
+def _wifi(s: str) -> str:
+    return re.sub(r"\bwi[\s\-]?fi\b", "wifi", s or "", flags=re.I)
+
+
+def _size(s: str) -> str:
+    """גודל טאבלט שהוא חלק משם הדגם: "8.7", "9.7", "10.1"."""
+    m = re.search(r"(?<![\d.])(\d{1,2}\.\d)(?![\d.])", s or "")
+    return m.group(1) if m and 7 <= float(m.group(1)) < 20 else ""
+
+
+def spec_title(spec: str) -> str:
+    """מפרט בסגנון זאפ: בלי WiFi, וה-LTE/5G בסוף."""
+    w = [x for x in _wifi(spec).split() if x.lower() != "wifi"]
+    cell = [x for x in w if x.lower() in _CELL]
+    return " ".join([x for x in w if x.lower() not in _CELL] + [x.upper() if x.lower() != "cellular" else "Cellular" for x in cell])
+
+
+def name_caps(name: str) -> str:
+    """נפח ו-RAM שכתובים רק בשם המוצר ("Redmi Pad 2 9.7״ 128GB 4GB RAM") → "128GB 4GB RAM"."""
+    c = re.findall(r"(?<![\d.+])(\d+)\s*(TB|GB)\b", name or "", re.I)
+    sto = [f"{n}{u.upper()}" for n, u in c if u.upper() == "TB" or int(n) >= 64]
+    ram = [f"{n}GB RAM" for n, u in c if u.upper() == "GB" and int(n) < 64]
+    return " ".join(sto[:1] + ram[:1]) if len(sto) == 1 and len(ram) <= 1 else ""
+
+
 def core_name(name: str) -> str:
     """מותג + דגם בלבד מתוך שם המוצר: "שעון חכם HUAWEI Watch GT 7 AMOLED סוללה עד 21 יום" → "HUAWEI Watch GT 7"."""
     import zap_scan
-    t = zap_scan.SPEC_RE.sub(" ", zap_scan.BIDI_RE.sub("", name or ""))
+    clean = zap_scan.BIDI_RE.sub("", name or "")
+    m = _INCH.search(clean)
+    if m and zap_scan.brand_of(m.group(1)) != "אחר":
+        z = _size(m.group(2))
+        c = _SPEC_WORDS.sub(" ", re.sub(r"\b\d+\s*(?:TB|GB)\b", " ", _wifi(m.group(1)), flags=re.I))
+        return re.sub(r"\s+", " ", f"{c} {z}").strip(" -–—,.")
+    t = zap_scan.SPEC_RE.sub(" ", clean)
     runs = [r.strip(" -–—,.") for r in re.findall(r"[A-Za-z][A-Za-z0-9+\-.&' ]*", t)]
     runs = [r for r in runs if len(r) > 1]
     if not runs:
@@ -68,6 +104,8 @@ def _lead(name: str, cats: list) -> str:
         return "שעון חכם"
     if re.search(r"סמארטפון|טלפון", name or "") or "סמארטפונים" in c or "מכשירי" in c:
         return "טלפון סלולרי"
+    if re.search(r"טאבלט|אייפד|\biPad\b", name or ""):
+        return "טאבלט"
     m = re.match(r"\s*([\u0590-\u05FF ]{2,30}?)\s+[A-Za-z]", name or "")
     return m.group(1).strip() if m and len(m.group(1).split()) <= 3 else ""
 
@@ -196,26 +234,28 @@ def options(pid: int) -> dict:
     meta = {m["key"]: str(m["value"]) for m in (p.get("meta_data") or [])}
     cats = [c.get("name") or "" for c in (p.get("categories") or [])]
     core, lead = core_name(p.get("name")), _lead(p.get("name"), cats)
+    in_name = name_caps(p.get("name"))
     row, stock = _hub_stock(pid)
     shadows, used, groups = _shadows(pid), set(), []
     for g in group_variations(vs, stock):
         sh = next((s for s in shadows if s["id"] not in used and match_shadow(g["attrs"], s.get("url"))), None)
         if sh:
             used.add(sh["id"])
+        spec = g["spec"] if re.search(r"\d\s*(?:GB|TB|mm)\b", g["spec"], re.I) else f"{g['spec']} {in_name}".strip()
         groups.append({
             "vid": g["rep"]["id"], "label": g["label"], "spec": g["spec"], "importer": g["importer"],
             "price": g["rep"]["price"], "instock": g["instock"],
             "colors": sorted({x["color"] for x in g["vars"] if x["color"]}),
             "pos_stock": g["pos_stock"], "unlinked": g["unlinked"], "shared": g["shared"],
             "has_sku": any(x["sku"] for x in g["vars"]),
-            "query": f"{core} {g['spec']}".strip(),
-            "default_title": re.sub(r"\s+", " ", f"{lead} {core} {g['spec']}").strip(),
+            "query": f"{core} {spec}".strip(),
+            "default_title": re.sub(r"\s+", " ", f"{lead} {core} {spec_title(spec)}").strip(),
             "shadow": {**_sh_view(sh), "url_ok": url_ok(g["attrs"], sh.get("url"))} if sh else None})
     if not groups:                                 # מוצר פשוט — כותרת למוצר עצמו
         groups = [{"vid": None, "label": "המוצר עצמו", "spec": "", "importer": "",
                    "price": float(p.get("price") or 0), "instock": p.get("stock_status") != "outofstock",
-                   "colors": [], "pos_stock": row.get("pos_stock") or 0, "has_sku": True, "query": core,
-                   "default_title": f"{lead} {core}".strip(), "shadow": None}]
+                   "colors": [], "pos_stock": row.get("pos_stock") or 0, "has_sku": True, "query": f"{core} {in_name}".strip(),
+                   "default_title": re.sub(r"\s+", " ", f"{lead} {core} {in_name}").strip(), "shadow": None}]
     # צל שלא מתאים לאף תצורה (כתובת עם מאפיין שגוי) — מוצג כדי שיוצמד ויתוקן, לא נעלם
     orphans = [_sh_view(s) for s in shadows if s["id"] not in used]
     return {"ok": True, "id": p["id"], "name": p.get("name"), "type": p.get("type"),
@@ -254,12 +294,29 @@ def _toks(s: str) -> list:
 
 def model_fits(query: str, title: str) -> bool:
     """הדגם בזאפ הוא בדיוק התצורה: כל מילות הדגם + גודל/נפח שלנו נמצאות, ואין סיומת דגם זרה (Pro/Max/…)."""
-    q, t = _toks(query), _toks(title)
+    zq, zt = _size(query), _size(title)
+    if zq and zt and zq != zt:
+        return False
+    drop = lambda x, z: x.replace(z, " ") if z else x  # noqa: E731  — "8.7" נבדק כגודל, לא כשתי ספרות
+    q, t = _toks(drop(_wifi(query), zq)), _toks(drop(_wifi(title), zt))
+    # זאפ לא תמיד כותב WiFi (Xiaomi בלי, Samsung עם): דגם בלי LTE/5G **הוא** דגם ה-WiFi. ולהפך — תצורת LTE חייבת דגם סלולרי.
+    if "wifi" in q:
+        if set(t) & _CELL:
+            return False
+        q = [w for w in q if w != "wifi"]
+    elif "lte" in q or "cellular" in q:
+        if not set(t) & _CELL:
+            return False
+        q = [w for w in q if w not in _CELL]
     qs, ts = set(q) - {"ram"}, set(t) - {"ram"}
     glued_t = "".join(t)
     for w in qs - _OPTIONAL:
         if w in ts:
             continue
+        if re.fullmatch(r"\d+(?:gb|tb|mm)", w):    # ⚠️ "8gb" אינו "128gb": יחידות נבדקות רק בשוויון מלא
+            if w.endswith("gb") and int(w[:-2]) < 64 and not any(re.fullmatch(r"\d+gb", x) and int(x[:-2]) < 64 for x in ts):
+                continue                           # זאפ לא ציין RAM
+            return False
         i = q.index(w)                             # "Fold 8" מול "Fold8"
         near = [a + b for a, b in zip(q, q[1:])]
         if any(w in n and n in glued_t and n in ts for n in near[max(0, i - 1):i + 1]):
@@ -277,15 +334,18 @@ def model_fits(query: str, title: str) -> bool:
 
 def models(q: str) -> dict:
     import zap_scan
-    q = re.sub(r"\s+", " ", q or "").strip()
+    full = re.sub(r"\s+", " ", _wifi(q)).strip()     # ההתאמה נבדקת מול המלא, כולל WiFi
+    q = re.sub(r"\s+", " ", re.sub(r"\bwifi\b", " ", full, flags=re.I)).strip()
     if len(q) < 3:
         return {"ok": False, "error": "חיפוש קצר מדי"}
     # זאפ מחזיר דף ריק לשאילתה מפורטת מדי ("POCO X8 Pro 5G 256GB 8GB RAM") — מקצרים את החיפוש,
     # אבל ההתאמה נבדקת תמיד מול התצורה המלאה
     short = re.sub(r"\s+", " ", re.sub(r"\b\d{1,2}\s*GB\s*RAM\b|\b[45]G\b", " ", q, flags=re.I)).strip()
     base_q = re.sub(r"\s+", " ", re.sub(r"\b\d+\s*(?:TB|GB|mm)\b", " ", short, flags=re.I)).strip()
+    size = _size(q)
+    bare = re.sub(r"\s+", " ", base_q.replace(size, " ")).strip() if size else ""
     found, seen, err = [], set(), None
-    for attempt in dict.fromkeys(x for x in (q, short, base_q) if len(x) > 2):
+    for attempt in dict.fromkeys(x for x in (q, short, base_q, bare) if len(x) > 2):
         try:
             page = zap_scan._get(f"{zap_scan.BASE}/search.aspx?keyword={urllib.parse.quote(attempt)}")
         except Exception as e:  # noqa: BLE001
@@ -295,12 +355,17 @@ def models(q: str) -> dict:
         for m in parse_models(page):
             if m["modelid"] not in seen:
                 seen.add(m["modelid"])
-                m["fit"] = model_fits(q, m["title"])
+                m["fit"] = model_fits(full, m["title"])
                 found.append(m)
         if any(m["fit"] for m in found):
             break
     if not found and err:
         return {"ok": False, "error": "זאפ לא ענה — נסה שוב"}
+    # "Redmi Pad SE" ו-"Redmi Pad SE 8.7" הם שני דגמים: אם זאפ מבדיל לפי גודל — רק מי שזהה לנו
+    same = [m for m in found if _size(m["title"]) == size]
+    if (size and same) or (not size and any(m["fit"] for m in same)):
+        for m in found:
+            m["fit"] = m["fit"] and _size(m["title"]) == size
     qs = set(_toks(q))
     for m in found:
         ts = set(_toks(m["title"]))

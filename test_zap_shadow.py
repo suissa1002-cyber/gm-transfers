@@ -81,3 +81,24 @@ def I(i, imp, sku, price):
 S2 = z.group_variations([I(1, "יבואן-רשמי", "520079", "3999"), I(2, "יבואן-מקביל", "", "3789")], {"520079": 5})
 assert [(g["pos_stock"], g["shared"], g["unlinked"]) for g in S2] == [(5, True, 0)] * 2, S2
 print("✅ מלאי משותף לשני היבואנים")
+# Redmi Pad SE 8.7: הגודל הוא חלק מהדגם, וזאפ לא כותב WiFi (אסי, 23/12/2026)
+N = 'טאבלט חכם ועוצמתי - Xiaomi Redmi Pad SE 8.7"'
+assert z.core_name(N) == "Xiaomi Redmi Pad SE 8.7" and z._lead(N, []) == "טאבלט", z.core_name(N)
+assert z.core_name("טאבלט Xiaomi Redmi Pad 2 9.7״ 128GB 4GB RAM כולל כיסוי") == "Xiaomi Redmi Pad 2 9.7"
+assert z.core_name("סמארטפון Google Pixel 11 Pro XL מסך 6.8״ מצלמה 50MP") == "Google Pixel 11 Pro XL"
+W64, L64, L128 = (f"Xiaomi Redmi Pad SE 8.7 {x} RAM" for x in ("wifi 64GB 4GB", "lte 64GB 4GB", "lte 128GB 6GB"))
+Z = ["טאבלט Xiaomi Redmi Pad SE 8.7 64GB 4GB RAM", "טאבלט Xiaomi Redmi Pad SE 8.7 128GB 6GB RAM", "טאבלט Xiaomi Redmi Pad SE 8.7 128GB 6GB RAM LTE",
+     "טאבלט Xiaomi Redmi Pad 2 SE 9.7 64GB 4GB RAM", "טאבלט Xiaomi Redmi Pad SE 64GB 4GB RAM"]
+import zap_scan
+zap_scan._get = lambda u: "x"; z.parse_models = lambda p: [{"modelid": i, "title": t, "stores": 2} for i, t in enumerate(Z)]
+fit = lambda q: [m["title"] for m in z.models(q)["models"] if m["fit"]]
+assert fit(W64) == [Z[0]] and fit(L64) == [] and fit(L128) == [Z[2]], (fit(W64), fit(L64), fit(L128))
+assert fit("Xiaomi Redmi Pad SE wifi 64GB 4GB RAM") == [Z[4]]
+assert z.spec_title("wifi 64GB 4GB RAM") == "64GB 4GB RAM" and z.spec_title("lte 64GB 4GB RAM") == "64GB 4GB RAM LTE"
+print("✅ טאבלטים: גודל בשם, WiFi/LTE")
+A = "Samsung Galaxy Tab A11 Plus 128GB wifi 8GB RAM"
+assert not F(A, "טאבלט Samsung Galaxy Tab A11 Plus 11 SM-X230 128GB 6GB RAM Wi-fi") and F(A, "טאבלט Samsung Galaxy Tab A11 Plus 11 SM-X230 128GB 8GB RAM Wi-Fi")
+assert not F(A, "טאבלט Samsung Galaxy Tab A11 Plus 11 SM-X236 128GB 8GB RAM 5G") and F("Google Pixel 11 256GB 12GB RAM", "Google Pixel 11 256GB")
+assert z.name_caps("טאבלט Xiaomi Redmi Pad 2 9.7״ 128GB 4GB RAM") == "128GB 4GB RAM" and z.name_caps("סמארטפון Infinix Note 50S 5G 8GB 256GB") == "256GB 8GB RAM"
+assert z.name_caps("Xiaomi 256GB / 512GB") == "" and z.name_caps("Pixel 11 Pro") == ""
+print("✅ RAM בשוויון מלא, נפח מתוך השם")
