@@ -107,6 +107,9 @@ def group_variations(vs: list, stock: dict | None = None) -> list:
         g["rep"] = min(live, key=lambda x: x["price"])
         g["instock"] = any(x["instock"] for x in priced)
         g["pos_stock"] = sum(max(0, stock.get(x["sku"], 0)) for x in g["vars"] if x["sku"])
+        # ⚠️ וריאציה בלי מק"ט קופה (ריק או "poco-x8-…") = המלאי **לא ידוע**, לא אפס. ב-Pixel 11 Pro XL
+        # היו 13 יחידות על המדף והמסך כתב "אין בקופה" (אסי, 22/12/2026).
+        g["unlinked"] = sum(1 for x in g["vars"] if x["instock"] and not x["sku"].isdigit())
         dims = [f"{d} RAM" if d == g["ram"] and "RAM" not in d.upper() else d for d in g["dims"]]
         # סדר כמו בכותרות זאפ: נפח/גודל ואז RAM
         dims.sort(key=lambda d: "RAM" in d.upper())
@@ -189,7 +192,7 @@ def options(pid: int) -> dict:
             "vid": g["rep"]["id"], "label": g["label"], "spec": g["spec"], "importer": g["importer"],
             "price": g["rep"]["price"], "instock": g["instock"],
             "colors": sorted({x["color"] for x in g["vars"] if x["color"]}),
-            "pos_stock": g["pos_stock"],
+            "pos_stock": g["pos_stock"], "unlinked": g["unlinked"],
             "has_sku": any(x["sku"] for x in g["vars"]),
             "query": f"{core} {g['spec']}".strip(),
             "default_title": re.sub(r"\s+", " ", f"{lead} {core} {g['spec']}").strip(),

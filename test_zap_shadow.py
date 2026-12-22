@@ -67,3 +67,8 @@ def _fix(at):
     return s["rows"][1]["name"], s["rows"][1]["price"]
 assert _fix("2026-12-22T16:00:00") == ("טוב", 7) and _fix("2026-12-22T18:00:00") == ("x None", 5)
 print("✅ צל שתוקן מוצג מיד")
+# בלי מק"ט קופה = לא ידוע, לא אפס
+def _sku(v, s): return {**v, "sku": s}
+U = [_sku(V(1, "46mm", "blue", "10"), ""), _sku(V(2, "41mm", "white", "10"), "520916")]
+assert [g["unlinked"] for g in sorted(z.group_variations(U, {"520916": 0}), key=lambda g: g["rep"]["id"])] == [1, 0]
+print("✅ לא מקושר ≠ אין מלאי")
