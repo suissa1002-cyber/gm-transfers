@@ -607,7 +607,7 @@ def record_shadows(parent: int, created: list, by: str = "", parent_hidden: bool
         record_vis([parent], True, by, now)
     acts = _load(K_ACTS) or {}
     for d in created or []:
-        acts[str(int(d["id"]))] = {"hidden": False, "by": by or "", "at": now, "kind": "shadow",
+        acts[str(int(d["id"]))] = {"hidden": bool(d.get("hidden")), "by": by or "", "at": now, "kind": "shadow",
                                    "parent": int(parent), "name": d.get("title") or "",
                                    "price": d.get("price"), "url": d.get("url") or ""}
     db.sales_state_set(K_ACTS, json.dumps(acts, ensure_ascii=False))
@@ -633,6 +633,10 @@ def _add_new_shadows(snap: dict, acts: dict):
             row.pop("vis_act", None)
             rows.append(row)
             by_id[int(sid)] = row
+        elif (a.get("at") or "") > (snap.get("at") or "") and a.get("name"):
+            # צל קיים שתוקן אחרי התמונה — בלי זה המסך הציג עוד שעות את הכותרת השבורה
+            by_id[int(sid)].update(name=a["name"], zap_title=a["name"],
+                                   price=a.get("price") or by_id[int(sid)].get("price"))
         if int(sid) not in (par.get("shadows") or []):
             par["shadows"] = (par.get("shadows") or []) + [int(sid)]
         par["is_shadow_parent"] = True

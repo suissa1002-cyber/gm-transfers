@@ -373,7 +373,9 @@ def apply(pid: int, items: list, by: str = "") -> dict:
             fresh = [d for d in done if not d["updated"]]
             if fresh:                              # תיקון כותרת בלבד לא נוגע באב
                 hidden_ok = bool(zap_price.zap_visibility(int(pid), True).get("ok"))
-                zap_hub.record_shadows(int(pid), fresh, by, hidden_ok)
+            hid = {int(s["id"]) for s in shadows if s.get("hidden")}
+            zap_hub.record_shadows(int(pid), [{**d, "hidden": d["id"] in hid} for d in done], by,
+                                   bool(fresh and hidden_ok))
         zap_price._shadow_cache_clear()
         return {"ok": bool(done), "done": done, "failed": failed, "parent_hidden": hidden_ok,
                 "error": "" if done else (failed[0]["error"] if failed else "נכשל")}

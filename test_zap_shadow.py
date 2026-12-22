@@ -60,3 +60,10 @@ print("✅ הכל עבר")
 VP = [V(1, "46mm", "blue", "1500"), V(2, "46mm", "yellow", "1639")]
 assert z.group_variations(VP, {"2": 1})[0]["rep"]["id"] == 2 and z.group_variations(VP)[0]["rep"]["id"] == 1
 print("✅ מלאי קופה")
+# צל קיים שתוקן מוצג מיד עם הכותרת והמחיר החדשים; תמונה חדשה יותר גוברת
+def _fix(at):
+    s = {"at": at, "rows": [{"id": 1, "shadows": [2]}, {"id": 2, "name": "x None", "price": 5}]}
+    zap_hub._add_new_shadows(s, {"2": {"kind": "shadow", "parent": 1, "at": "2026-12-22T17:00:00", "name": "טוב", "price": 7}})
+    return s["rows"][1]["name"], s["rows"][1]["price"]
+assert _fix("2026-12-22T16:00:00") == ("טוב", 7) and _fix("2026-12-22T18:00:00") == ("x None", 5)
+print("✅ צל שתוקן מוצג מיד")
