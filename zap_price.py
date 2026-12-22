@@ -190,7 +190,11 @@ def shadow_map() -> dict:
             url = p.get("external_url") or ""
             out.setdefault(str(par), []).append(
                 {"id": p["id"], "name": p.get("name"),
-                 "price": float(p.get("price") or 0), "cap": _cap_slug(url)})
+                 "price": float(p.get("price") or 0), "cap": _cap_slug(url),
+                 # ⚠️ בלי attrs/url בדיקת "כבר קיים צל" עבדה רק לפי נפח — בשעונים תמיד נכשלה (22/12/2026)
+                 "url": url, "attrs": _shadow_attrs(url),
+                 "zap_title": meta.get("_woocommerce_zap_product_name") or "",
+                 "hidden": meta.get("_woocommerce_zap_disable") == "yes"})
         page += 1
     return out
 
@@ -762,15 +766,19 @@ def create_shadow(sku: str = "", pid=None, name: str = "", cap: str = "") -> dic
                 "shadow_id": exist[0]["id"]}
     par = requests.get(f"{base}/wp-json/wc/v3/products/{tgt['parent']}", auth=auth,
                        timeout=45).json()
-    qs = "&".join(f"attribute_{k}={v}" for k, v in (tgt.get("attrs") or {}).items())
-    if not qs:
+    # ⚠️ הכתובת מגיעה מ-WooCommerce עצמו: ניחוש שם המאפיין לפי ערך נתן ל-GT 7 41mm מאפיין
+    # שלא קיים במוצר, והווריאציה לא נבחרה בדף (22/12/2026).
+    var_ = requests.get(f"{base}/wp-json/wc/v3/products/{tgt['parent']}/variations/{tgt['id']}",
+                        auth=auth, timeout=45, params={"_fields": "id,permalink"}).json()
+    ext_url = str(var_.get("permalink") or "")
+    if "attribute_" not in ext_url:
         return {"ok": False, "error": "לא זוהו אטריביוטים לווריאציה — לא ניתן לבנות URL"}
     payload = {
         # כותרת מפורשת מנצחת: המרשם מחזיר את כותרת דגם ההשוואה עצמה, וזו
         # הדרך היחידה להבטיח שיוב בסריקה הראשונה של זאפ (אסי, 27/07/2026).
         "name": (name or f"{par.get('name','')} {tgt.get('cap','')}").strip(),
         "type": "external", "status": "publish", "catalog_visibility": "hidden",
-        "external_url": f"{par.get('permalink','').rstrip('/')}/?{qs}",
+        "external_url": ext_url,
         "regular_price": str(tgt.get("price") or ""),
         "categories": par.get("categories") or [],
         "brands": par.get("brands") or [],

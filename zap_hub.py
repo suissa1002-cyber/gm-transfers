@@ -63,7 +63,7 @@ def _catalog_all() -> list:
         r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=90, params={
             "status": "publish", "per_page": 100, "page": page, "_fields":
             "id,name,slug,type,sku,price,permalink,stock_status,catalog_visibility,"
-            "categories,meta_data,external_url"})
+            "categories,meta_data,external_url,date_created"})
         rows = r.json() if r.ok else []
         if not isinstance(rows, list) or not rows:
             break
@@ -482,6 +482,7 @@ def build() -> dict:
             "zap_title": meta.get("_woocommerce_zap_product_name") or "",
             "is_shadow": is_shadow, "parent_id": int(meta["gm_parent_product_id"]) if meta.get("gm_parent_product_id", "").isdigit() else None,
             "shadows": [int(sh["id"]) for sh in shmap.get(pid) or []],
+            "created": (p.get("date_created") or "") if is_shadow else "",
             "is_shadow_parent": bool(shmap.get(pid)),
             "caps": caps,
             "on_zap": on_zap,
@@ -599,6 +600,56 @@ def record_vis(pids, hidden: bool, by: str = "", at: str = ""):
     db.sales_state_set(K_ACTS, json.dumps(acts, ensure_ascii=False))
 
 
+def record_shadows(parent: int, created: list, by: str = "", parent_hidden: bool = True):
+    """מוצרי צל שנוצרו עכשיו — נכנסים מיד למסך של כולם (לשונית "בתהליך"), בלי לחכות לבנייה הבאה."""
+    now = datetime.now().isoformat(timespec="seconds")
+    if parent_hidden:
+        record_vis([parent], True, by, now)
+    acts = _load(K_ACTS) or {}
+    for d in created or []:
+        acts[str(int(d["id"]))] = {"hidden": False, "by": by or "", "at": now, "kind": "shadow",
+                                   "parent": int(parent), "name": d.get("title") or "",
+                                   "price": d.get("price"), "url": d.get("url") or ""}
+    db.sales_state_set(K_ACTS, json.dumps(acts, ensure_ascii=False))
+
+
+def _add_new_shadows(snap: dict, acts: dict):
+    rows = snap["rows"]
+    by_id = {r["id"]: r for r in rows}
+    for sid, a in acts.items():
+        par = by_id.get(a.get("parent"))
+        if a.get("kind") != "shadow" or not par:
+            continue
+        if int(sid) not in by_id:
+            if (snap.get("at") or "") > (a.get("at") or ""):
+                continue                 # התמונה חדשה מהפעולה והצל לא בה — נמחק בינתיים
+            row = {**par, "id": int(sid), "name": a.get("name") or "", "type": "external", "sku": "",
+                   "price": a.get("price"), "url": a.get("url") or par.get("url"), "is_shadow": True,
+                   "parent_id": par["id"], "shadows": [], "is_shadow_parent": False, "in_feed": True,
+                   "zap_hidden": False, "zap_title": a.get("name") or "", "on_zap": False, "zap_state": "feed",
+                   "modelid": None, "zap_name": "", "clicks": 0, "cost": 0, "rank": None, "sellers": None,
+                   "needs_shadow": False, "verdict": "show", "why": "נוצר — ממתין לסריקת זאפ",
+                   "created": a.get("at") or ""}
+            row.pop("vis_act", None)
+            rows.append(row)
+            by_id[int(sid)] = row
+        if int(sid) not in (par.get("shadows") or []):
+            par["shadows"] = (par.get("shadows") or []) + [int(sid)]
+        par["is_shadow_parent"] = True
+
+
+def _implied_pending(r: dict):
+    """מצב ביניים גם בלי רישום פעולה (נעשה בווקומרס/בכלי אחר): מוסתר אצלנו אבל עוד בזאפ, או צל
+    חדש שזאפ עוד לא קלט. ⚠️ בלי זה הם נחתו ב"מוסתרים" / ב"אפשר להוסיף" כאילו אין מה לחכות."""
+    if r.get("vis_act"):
+        return
+    if r.get("zap_hidden") and r.get("on_zap"):
+        r["vis_act"] = {"hidden": True, "by": "", "at": "", "pending": True}
+    elif r.get("is_shadow") and r.get("parent_id") and not r.get("zap_hidden") and not r.get("on_zap") \
+            and r.get("site_stock") != "outofstock":
+        r["vis_act"] = {"hidden": False, "by": "", "at": r.get("created") or "", "kind": "shadow", "pending": True}
+
+
 def overlay(snap: dict) -> dict:
     """מחיל על התמונה את הפעולות שבוצעו אחריה, ומסמן pending עד שפאנל זאפ משקף אותן:
     הסתרה — כל עוד המוצר עדיין מופיע בפאנל; הצגה — כל עוד עדיין לא מופיע."""
@@ -611,13 +662,16 @@ def overlay(snap: dict) -> dict:
                 acts[str(pid)] = {"hidden": a["kind"] == "hidden", "by": "", "at": a["at"]}
     except Exception:  # noqa: BLE001
         pass
-    if not acts or not snap.get("rows"):
+    if not snap.get("rows"):
         return snap
+    _add_new_shadows(snap, acts)
     for r in snap["rows"]:
         a = acts.get(str(r["id"]))
         if not a:
+            _implied_pending(r)
             continue
         if snap_at > (a.get("at") or "") and bool(r.get("zap_hidden")) != bool(a.get("hidden")):
+            _implied_pending(r)
             continue     # שונה מאז ישירות בווקומרס — הפעולה הישנה כבר לא בתוקף
         r["zap_hidden"] = bool(a["hidden"])
         pending = bool(r.get("on_zap")) if a["hidden"] else not r.get("on_zap")

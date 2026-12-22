@@ -17662,6 +17662,37 @@ def zap_create_shadow(sku: str = "", pid: Optional[int] = None, name: str = "",
     return zap_price.create_shadow(sku.strip(), pid, name.strip(), cap.strip())
 
 
+@app.get("/api/admin/zap/shadow-options")
+def zap_shadow_options(pid: int, x_admin_key: Optional[str] = Header(None)):
+    """כל התצורות של המוצר (גודל/נפח/RAM/יבואן) + הצללים הקיימים — לחלון "מוצרי צל לזאפ"."""
+    _require_admin(x_admin_key)
+    import zap_shadow
+    return zap_shadow.options(pid)
+
+
+@app.get("/api/admin/zap/shadow-models")
+def zap_shadow_models(q: str, x_admin_key: Optional[str] = Header(None)):
+    """דגמי ההשוואה בזאפ לשאילתה — קריאה בלבד."""
+    _require_admin(x_admin_key)
+    import zap_shadow
+    return zap_shadow.models(q[:120])
+
+
+class ZapShadowApplyIn(BaseModel):
+    pid: int
+    items: list[dict]        # [{vid, title, modelid?, shadow_id?}]
+
+
+@app.post("/api/admin/zap/shadow-apply")
+def zap_shadow_apply(body: ZapShadowApplyIn, x_admin_key: Optional[str] = Header(None)):
+    """יצירה/תיקון של מוצרי הצל שסומנו בחלון — ורק שלהם."""
+    _require_admin(x_admin_key)
+    import zap_shadow
+    a = _perms.ACTOR.get(None) or {}
+    by = (_current_user() or {}).get("name") or a.get("name") or ""
+    return zap_shadow.apply(body.pid, body.items[:30], by)
+
+
 @app.post("/api/admin/zap/visibility")
 def zap_visibility_set(product_id: int = 0, pid: int = 0, hidden: int = 1, sku: str = "",
                        x_admin_key: Optional[str] = Header(None)):

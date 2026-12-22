@@ -1,0 +1,58 @@
+"""מוצרי צל לזאפ — קיבוץ תצורות, התאמת דגם, ובדיקות לפני כתיבה (בלי רשת)."""
+import sys, types, json
+st = {}
+db = types.ModuleType("db")
+db.sales_state_get = lambda k: st.get(k)
+db.sales_state_set = lambda k, v: st.__setitem__(k, v)
+db.sales_state_prefix = lambda p: []
+sys.modules["db"] = db
+import zap_shadow as z, zap_hub, zap_price
+
+U = "https://x/p/?attribute_pa_%d7%92%d7%95%d7%93%d7%9c-%d7%9e%d7%a1%d7%9a={}&attribute_pa_color={}"
+def V(i, size, col, price): return {"id": i, "sku": str(i), "price": price, "stock_status": "instock", "permalink": U.format(size, col),
+    "attributes": [{"slug": "pa_גודל-מסך", "name": "גודל מסך", "option": size}, {"slug": "pa_color", "name": "בחירת צבע", "option": col}], "image": {"id": 9}}
+VS = [V(1, "46mm", "blue", "1639"), V(2, "46mm", "yellow", "1639"), V(3, "41mm", "white", "1569")]
+g = z.group_variations(VS)
+assert [x["label"] for x in g] == ["41mm", "46mm"] and g[0]["rep"]["id"] == 3
+bad_url = "https://x/p/?attribute_pa_בחירת-גודל-קוטר=41mm&attribute_pa_color=white"
+assert z.match_shadow(g[0]["attrs"], bad_url) and not z.url_ok(g[0]["attrs"], bad_url) and not z.match_shadow(g[1]["attrs"], bad_url)
+assert z.core_name("שעון חכם HUAWEI Watch GT 7 AMOLED סוללה עד 21 יום") == "HUAWEI Watch GT 7"
+F = z.model_fits
+assert F("HUAWEI Watch GT 7 46mm", "שעון חכם Huawei Watch GT 7 46mm Fluoroelastomer Strap")
+assert not F("HUAWEI Watch GT 7 46mm", "שעון חכם Huawei Watch GT 7 Pro 46mm Fluoroelastomer Strap")
+assert not F("HUAWEI Watch GT 7 46mm", "שעון חכם Huawei Watch GT 7 41mm Leather Strap")
+assert not F("HUAWEI Watch GT 7 46mm", "שעון חכם Huawei Watch GT 6 46mm")
+assert F("Samsung Galaxy Z Fold 8 256GB", "טלפון סלולרי Samsung Galaxy Z Fold8 SM-F971B 256GB 12GB RAM")
+assert not F("POCO X8 Pro 256GB", "טלפון סלולרי Xiaomi Poco X8 Pro Max 256GB 12GB RAM")
+
+calls = []
+class R:
+    ok, status_code = True, 200
+    def __init__(s, j): s._j = j
+    def json(s): return s._j
+P = {"id": 50, "name": "GT 7", "type": "variable", "categories": [{"id": 1, "name": "שעונים"}], "brands": [], "images": [], "meta_data": []}
+SH = [{"id": 77, "name": "GT 7 None", "url": bad_url, "price": 1569}]
+z._load = lambda pid: (P, VS)
+z._shadows = lambda pid: SH
+z.requests = types.SimpleNamespace(post=lambda u, **k: (calls.append(("POST", u, k.get("json"))), R({"id": 90 + len(calls)}))[1],
+                                   put=lambda u, **k: (calls.append(("PUT", u, k.get("json"))), R({"id": 77}))[1])
+zap_price.zap_visibility = lambda pid, h: (calls.append(("HIDE", pid, h)), {"ok": True})[1]
+ap = lambda *it: z.apply(50, list(it), "אודי")
+T46, T41 = "שעון חכם Huawei Watch GT 7 46mm Fluoroelastomer Strap", "שעון חכם Huawei Watch GT 7 41mm Leather Strap"
+for it in ([{"vid": 1, "title": "GT 7 00512gb"}], [{"vid": 1, "title": "GT 7 None"}], [{"vid": 1, "title": ""}], [{"vid": 99, "title": T46}],
+           [{"vid": 1, "title": T46}, {"vid": 3, "title": T46, "shadow_id": 77}], [{"vid": 3, "title": T41}], [{"vid": 1, "title": T46, "shadow_id": 5}]):
+    assert not ap(*it)["ok"], it
+assert not calls, "נכתב משהו למרות שגיאה"
+st[zap_hub.K_SNAP] = json.dumps({"at": "2026-12-22T00:00:00", "rows": [{"id": 50, "name": "GT 7", "on_zap": True, "zap_hidden": False, "shadows": [], "site_stock": "instock"}]})
+r = ap({"vid": 3, "title": T41, "shadow_id": 77})
+assert r["ok"] and [c[0] for c in calls] == ["PUT", "POST"] and calls[0][2]["external_url"] == VS[2]["permalink"], calls   # POST = ניקוי מטמון
+calls.clear()
+r = ap({"vid": 1, "title": T46})
+new = calls[0][2]
+assert r["ok"] and new["external_url"] == VS[0]["permalink"] and new["regular_price"] == "1639" and new["catalog_visibility"] == "hidden"
+assert ("HIDE", 50, True) in calls
+rows = {x["id"]: x for x in zap_hub.latest()["rows"]}
+sid = r["done"][0]["id"]
+assert rows[50]["vis_act"]["pending"] and rows[50]["is_shadow_parent"] and rows[50]["vis_act"]["by"] == "אודי"
+assert rows[sid]["vis_act"]["kind"] == "shadow" and rows[sid]["vis_act"]["pending"] and rows[sid]["name"] == T46
+print("✅ הכל עבר")
