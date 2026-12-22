@@ -1,17 +1,54 @@
 {
   "manifest_version": 3,
-  "name": "GreenOS – מחירי מתחרים",
-  "version": "1.0.2",
-  "description": "איסוף מחירים מ-KSP ומחסני חשמל לפי לחיצה ב-GreenOS (/competitors). פועל רק כשמשתמש לוחץ 'סנכרן'.",
-  "permissions": ["tabs", "storage"],
+  "name": "GreenOS – מחירי מתחרים + סנכרון זאפ",
+  "version": "1.1.0",
+  "description": "איסוף מחירים מ-KSP ומחסני חשמל לפי לחיצה ב-GreenOS, וסנכרון נתוני פאנל הסוחר של זאפ (מוצרים + קליקים) — בלחיצה וכל 6 שעות. קריאה בלבד.",
+  "permissions": [
+    "tabs",
+    "storage",
+    "alarms",
+    "notifications"
+  ],
   "host_permissions": [
     "https://gm-transfers.onrender.com/*",
     "https://ksp.co.il/*",
-    "https://www.payngo.co.il/*"
+    "https://www.payngo.co.il/*",
+    "https://sa.zap.co.il/*"
   ],
-  "background": {"service_worker": "bg.js"},
+  "background": {
+    "service_worker": "bg.js"
+  },
   "content_scripts": [
-    {"matches": ["https://gm-transfers.onrender.com/competitors*"], "js": ["content_gm.js"], "run_at": "document_start"},
-    {"matches": ["https://ksp.co.il/*", "https://www.payngo.co.il/*"], "js": ["collect.js"], "run_at": "document_end"}
-  ]
+    {
+      "matches": [
+        "https://gm-transfers.onrender.com/*"
+      ],
+      "js": [
+        "content_gm.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://ksp.co.il/*",
+        "https://www.payngo.co.il/*"
+      ],
+      "js": [
+        "collect.js"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://sa.zap.co.il/*"
+      ],
+      "js": [
+        "zap_collect.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "128": "icon.png"
+  }
 }

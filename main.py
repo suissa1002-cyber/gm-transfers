@@ -17679,9 +17679,29 @@ def _zap_vis_record(pids, hidden):
     try:
         import zap_hub
         u = _current_user()
-        zap_hub.record_vis(pids, hidden, (u or {}).get("name") or "")
+        by = (u or {}).get("name") or ""
+        if not by:   # סיסמה משותפת / סוכן — לפחות מי לפי ההקשר
+            a = _perms.ACTOR.get(None) if hasattr(_perms, "ACTOR") else None
+            by = (a or {}).get("name") or ""
+        zap_hub.record_vis(pids, hidden, by)
     except Exception as e:  # noqa: BLE001
         logger.warning("zap vis record failed: %s", e)
+
+
+class ZapVisNoteIn(BaseModel):
+    pids: list[int]
+    hidden: bool = True
+    by: str
+    at: str = ""
+
+
+@app.post("/api/admin/zap/vis-note")
+def zap_vis_note(body: ZapVisNoteIn, x_admin_key: Optional[str] = Header(None)):
+    """השלמת "מי ביצע" לפעולה שנעשתה לפני שהרישום היה קיים (לא משנה כלום בזאפ/באתר)."""
+    _require_owner(x_admin_key)
+    import zap_hub
+    zap_hub.record_vis(body.pids, body.hidden, body.by[:40], body.at)
+    return {"ok": True}
 
 
 
@@ -17753,7 +17773,8 @@ def zap_hub_get(x_admin_key: Optional[str] = Header(None)):
     if stale and not (prog and not prog.get("error")):
         _zap_hub_start()
         prog = zap_hub.progress()
-    return {"ok": bool(snap.get("rows")), **snap, "progress": prog or None, "stale": stale}
+    return {"ok": bool(snap.get("rows")), **snap, "progress": prog or None, "stale": stale,
+            "panel_sync": zap_hub.sync_status()}
 
 
 def _zap_hub_start():
@@ -17793,6 +17814,41 @@ def zap_panel_import(body: ZapPanelIn, x_admin_key: Optional[str] = Header(None)
     p = zap_hub.progress()
     if not (p and not p.get("error")):
         _zap_hub_start()
+    return r
+
+
+@app.post("/api/admin/zap/panel-sync/start")
+def zap_panel_sync_start(x_admin_key: Optional[str] = Header(None)):
+    """כפתור "סנכרן פאנל זאפ" במסך — טוקן חד-פעמי לתוסף + מפתח לסנכרון היומי האוטומטי שלו."""
+    _require_admin(x_admin_key)
+    import zap_hub
+    u = _current_user()
+    return {"ok": True, "api": "https://gm-transfers.onrender.com", **zap_hub.sync_start((u or {}).get("name") or "")}
+
+
+class ZapPanelIngestIn(BaseModel):
+    token: str = ""
+    key: str = ""
+    products: Optional[list] = None
+    clicks: Optional[dict] = None
+    period_from: str = ""
+    period_to: str = ""
+    error: str = ""
+    mode: str = ""          # manual | daily
+
+
+@app.post("/api/zap/panel-ingest")
+def zap_panel_ingest(body: ZapPanelIngestIn):
+    """נקרא מתוסף ה-Chrome (בלי סיסמה) — מאומת בטוקן חד-פעמי או במפתח הסנכרון היומי. מותר לו רק זה."""
+    import zap_hub
+    if not zap_hub.sync_auth(body.token, body.key):
+        raise HTTPException(401, "טוקן סנכרון לא תקף — לחץ שוב 'סנכרן פאנל זאפ' ב-GreenOS")
+    r = zap_hub.sync_ingest(body.products or [], body.clicks, body.period_from, body.period_to,
+                            body.error, body.mode)
+    if r.get("ok"):
+        p = zap_hub.progress()
+        if not (p and not p.get("error")):
+            _zap_hub_start()
     return r
 
 

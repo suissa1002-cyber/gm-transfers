@@ -233,6 +233,74 @@ def _load(k: str) -> dict:
         return {}
 
 
+# ───────────────────── סנכרון פאנל מהתוסף (22/12, אסי: "משיכה יומית") ─────────────────────
+K_SYNC = "zap_panel:sync"          # {ok_at, try_at, error, by, products, clicks}
+K_SYNC_TOK = "zap_panel:sync_tok"  # {token: expires_ts} — חד-פעמי, מהכפתור במסך
+K_SYNC_KEY = "zap_panel:sync_key"  # sha256 של מפתח התוסף (מסנכרן יומית לבד; מותר לו רק לכתוב נתוני פאנל)
+
+
+def sync_start(by: str = "") -> dict:
+    import hashlib
+    import secrets
+    import time
+    tok, key = secrets.token_urlsafe(18), secrets.token_urlsafe(24)
+    toks = {k: v for k, v in (_load(K_SYNC_TOK) or {}).items() if v > time.time()}
+    toks[tok] = time.time() + 3600
+    db.sales_state_set(K_SYNC_TOK, json.dumps(toks))
+    db.sales_state_set(K_SYNC_KEY, json.dumps({"h": hashlib.sha256(key.encode()).hexdigest(), "by": by,
+                                               "at": datetime.now().isoformat(timespec="seconds")}))
+    return {"token": tok, "key": key}
+
+
+def sync_auth(token: str = "", key: str = "") -> bool:
+    import hashlib
+    import hmac
+    import time
+    if token:
+        toks = _load(K_SYNC_TOK) or {}
+        if toks.get(token, 0) > time.time():
+            return True
+    if key:
+        h = (_load(K_SYNC_KEY) or {}).get("h") or ""
+        return bool(h) and hmac.compare_digest(h, hashlib.sha256(key.encode()).hexdigest())
+    return False
+
+
+def sync_ingest(products: list, clicks: dict, period_from: str, period_to: str,
+                error: str = "", mode: str = "") -> dict:
+    """נתונים מהתוסף: products = שורות GetProductsBySog מקוצרות; clicks = {slug: n} מדו"ח החיוב האחרון."""
+    st = _load(K_SYNC) or {}
+    now = datetime.now().isoformat(timespec="seconds")
+    st.update(try_at=now, mode=mode or "")
+    if error:
+        st["error"] = str(error)[:200]
+        db.sales_state_set(K_SYNC, json.dumps(st, ensure_ascii=False))
+        return {"ok": False, "error": st["error"]}
+    rows = []
+    for p in products or []:
+        pid = str(p.get("pid") or "").replace("bh-", "").strip()
+        if not pid.isdigit():
+            continue
+        mid = str(p.get("modelid") or "").strip()
+        zn = str(p.get("zap_name") or "")
+        state = "model" if mid.isdigit() and mid != "0" else ("nopage" if "קטגוריה ללא" in zn else "nomodel")
+        rows.append({"pid": pid, "state": state, "modelid": mid if state == "model" else None,
+                     "zap_name": "" if state != "model" else zn, "price": p.get("price"), "sog": p.get("sog")})
+    if len(rows) < 30:   # הגנה: דף ריק/שגיאה לא מוחק את התמונה הקיימת
+        st["error"] = f"התקבלו רק {len(rows)} מוצרים מהפאנל — לא נשמר"
+        db.sales_state_set(K_SYNC, json.dumps(st, ensure_ascii=False))
+        return {"ok": False, "error": st["error"]}
+    r = panel_import(rows, clicks if clicks is not None else None, period_from, period_to, f"extension {mode}".strip())
+    st.update(ok_at=now, error="", products=r.get("products"), clicks=r.get("clicks"),
+              period=f"{period_from}–{period_to}")
+    db.sales_state_set(K_SYNC, json.dumps(st, ensure_ascii=False))
+    return {"ok": True, **r}
+
+
+def sync_status() -> dict:
+    return _load(K_SYNC) or {}
+
+
 def billing_set(amount: float, fixed: float = 0, clicks: int = 0, period: str = "") -> dict:
     """סכום חשבונית זאפ לתקופה → עלות לקליק. ⚠️ החיוב הקבוע לא נכנס לעלות-לקליק:
     הוא משולם גם בלי אף קליק, ולכן הוא לא שיקול בהחלטה על מוצר בודד."""
@@ -518,7 +586,7 @@ def job():
     db.sales_state_set(K_PROG, "")
 
 
-def record_vis(pids, hidden: bool, by: str = ""):
+def record_vis(pids, hidden: bool, by: str = "", at: str = ""):
     """נרשם מי הסתיר/הציג ומתי — כדי שכל המשתמשים יראו את אותו מצב מיד (התמונה עצמה
     נבנית כל 6 שעות), ושמוצר שסומן להסתרה אבל זאפ עוד מציג אותו יופיע "בתהליך"
     ולא ייראה אצל אחד מוסתר ואצל השני גלוי (אסי, 22/12/2026)."""
@@ -527,7 +595,7 @@ def record_vis(pids, hidden: bool, by: str = ""):
     acts = {k: v for k, v in acts.items()
             if (now - datetime.fromisoformat(v.get("at") or now.isoformat())).days < 30}
     for p in pids or []:
-        acts[str(int(p))] = {"hidden": bool(hidden), "by": by or "", "at": now.isoformat(timespec="seconds")}
+        acts[str(int(p))] = {"hidden": bool(hidden), "by": by or "", "at": at or now.isoformat(timespec="seconds")}
     db.sales_state_set(K_ACTS, json.dumps(acts, ensure_ascii=False))
 
 

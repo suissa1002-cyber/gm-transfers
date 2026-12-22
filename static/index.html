@@ -4467,7 +4467,10 @@ function renderZapHub(){
       <div><span class="l">עלות קליקים</span><span class="v">${ils(s.cost)}</span><span class="s">${s.billing&&s.billing.fixed?`+ ₪${s.billing.fixed} קבוע · `:''}<a href="#" onclick="zapHubBilling();return false">עדכן חשבונית</a></span></div>
       <div><span class="l">הכנסה מזאפ (30 יום)</span><span class="v" style="color:var(--brand)">${ils(s.zap_rev_30)}</span><span class="s">${num(s.zap_orders_30)} הזמנות${roas?` · כל ₪1 קליקים החזיר ₪${roas}`:''}</span></div>
       <div class="zkc" onclick="zapHubGone()" title="קליקים ששולמו על מוצרים שירדו מהאתר או שאזלו"><span class="l">🔥 נשרף</span><span class="v" style="color:var(--red-ink)">${s.burned!=null?ils(s.burned):'—'}</span><span class="s">על מוצרים שירדו מהאתר / אזלו — לחץ לרשימה</span></div>
-      <div><span class="l">עודכן</span><span class="v" style="font-size:15px">${age(H.at)}</span><span class="s">פאנל זאפ: ${age(s.panel_at)} · <a href="#" onclick="zapHubRebuild();return false">רענן</a></span></div>
+      ${(()=>{ const ps=H.panel_sync||{}, last=ps.ok_at||s.panel_at, hrs=last?(Date.now()-new Date(last).getTime())/36e5:999, bad=hrs>26||ps.error;
+        return `<div style="${bad?'border-color:#f59e0b;background:#fffbeb':''}"><span class="l">פאנל זאפ (קליקים ושיוך)</span><span class="v" style="font-size:15px">${age(last)}</span>
+        <span class="s">${ps.error?`<b style="color:#b45309">⚠️ ${escW(ps.error)}</b><br>`:''}${ps.mode==='daily'&&ps.ok_at?'סנכרון אוטומטי · ':''}נתוני האתר: ${age(H.at)} · <a href="#" onclick="zapHubRebuild();return false">רענן</a></span>
+        <button class="zchip on" style="margin-top:6px" onclick="zapPanelSync()">🔄 סנכרן פאנל זאפ</button></div>`; })()}
     </div>
     ${scTabs}${wCards}
     <div class="zhhint">${useW&&wcur?`<b style="color:${wcur[2]}">${wcur[1]}:</b> `:''}${escW(hint)}${useW&&!Z.hw?' <b>בחר קבוצה למעלה כדי לסנן.</b>':''}</div>
@@ -4499,7 +4502,7 @@ function zapHubRow(r){
   const cost=r.cost!=null&&r.clicks?`<small style="display:block;color:var(--txt-3)">${ils(r.cost)}</small>`:'';
   const hid=r.zap_hidden, f=r.fam||{zap:r.zap_win||0,site:r.site_win||0,pos:r.pos_win||0};
   const va=r.vis_act, vat=va&&va.at?String(va.at).slice(8,10)+'/'+String(va.at).slice(5,7)+' '+String(va.at).slice(11,16):'';
-  const vaBadge=va?`<div class="zhva${va.pending?' p':''}">${va.pending?(va.hidden?'⏳ בתהליך הסתרה':'⏳ בתהליך הצגה'):(va.hidden?'🙈 הוסתר':'👁 הוצג')}${va.by?' · '+escW(va.by):''}${vat?' · '+vat:''}${va.pending?'<small>זאפ מתעדכן תוך 6–24 ש׳</small>':''}</div>`:'';
+  const vaBadge=va?`<div class="zhva${va.pending?' p':''}">${va.pending?(va.hidden?'⏳ בתהליך הסתרה':'⏳ בתהליך הצגה'):(va.hidden?'🙈 הוסתר':'👁 הוצג')}${' · '+(va.by?escW(va.by):'<span style="font-weight:500">לא נרשם מי</span>')}${vat?' · '+vat:''}${va.pending?'<small>זאפ מתעדכן תוך 6–24 ש׳</small>':''}</div>`:'';
   const canShadow=r.type==='variable'&&!r.is_shadow;
   const B=(cls,on,txt,title)=>`<button class="zhb ${cls}" title="${escW(title||'')}" onclick="${on}">${txt}</button>`;
   const acts=[
@@ -4551,6 +4554,32 @@ async function zapHubBulk(hide){
     Z.hsel={}; toast(`${hide?'הוסתרו':'הוצגו'} ${ids.length} מוצרים — זאפ יתעדכן תוך 6-24 שעות`,true); renderZapHub();
   }catch(e){ hideLoading(); toast('שגיאת רשת',false); }
 }
+// סנכרון פאנל הסוחר של זאפ דרך תוסף ה-Chrome של GreenOS (22/12, אסי: "משיכה יומית").
+// השרת לא יכול להתחבר לפאנל (טלפון + SMS + reCAPTCHA) — התוסף פותח לשונית בדפדפן המחובר,
+// קורא "המוצרים שלי" + דו"ח הקליקים ושולח. אחרי הלחיצה הראשונה התוסף מסנכרן לבד כל 6 שעות.
+const ZAP_EXT_NEED='1.1.0';
+function zapPanelSync(){
+  const v=document.documentElement.dataset.gmPriceExt||'', n=x=>String(x||'0').split('.').map(Number).reduce((a,b)=>a*1000+(b||0),0);
+  if(!v||n(v)<n(ZAP_EXT_NEED)){
+    document.getElementById('modalRoot').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:560px">
+      <button class="zchip" style="float:left" onclick="closeModal()">✕</button><h3 style="margin:0 0 8px">🔄 סנכרון פאנל זאפ — צריך את תוסף GreenOS ${ZAP_EXT_NEED}</h3>
+      ${v?`<p>מותקנת גרסה ${escW(v)}. לעדכון: פתח את <a href="/competitors" target="_blank">מחירי מתחרים</a> ולחץ "עדכן עכשיו", או ב-<code>chrome://extensions</code> לחץ ↻ על "GreenOS". ואז רענן את הדף הזה.</p>`
+         :`<ol style="padding-right:20px;line-height:1.7"><li><a href="/static/gm-price-ext.zip">הורד את התוסף</a> ופתח את ה-zip.</li><li>ב-<code>chrome://extensions</code> הדלק "מצב מפתח" → "טעינת פריט לא ארוז" → בחר את התיקייה <code>gm-price-ext</code>.</li><li>רענן את הדף הזה ולחץ שוב.</li></ol>`}
+      <p class="muted" style="font-size:12.5px">התוסף רק קורא מהפאנל (המוצרים שלי + דו"ח הכניסות) — לא משנה בו כלום.</p></div></div>`;
+    return;
+  }
+  api('/api/admin/zap/panel-sync/start',{method:'POST'},30000).then(j=>{
+    if(!j||!j.token){ toast('לא הצלחתי להתחיל סנכרון',false); return; }
+    window.postMessage({type:'gm-zap-sync',api:j.api,token:j.token,key:j.key},'*');
+    toast('נפתחה לשונית של פאנל זאפ — אם צריך, התחבר שם (SMS). הסנכרון ימשיך לבד וייסגר',true);
+  }).catch(()=>toast('שגיאת רשת',false));
+}
+window.addEventListener('message',e=>{
+  if(e.source!==window||!e.data||e.data.type!=='gm-zap-sync-result') return;
+  const r=e.data.res||{};
+  if(r.ok){ toast(`✓ פאנל זאפ סונכרן: ${r.products} מוצרים · ${r.clicks||0} קליקים — מעדכן את המסך (2-4 דק׳)`,true); zapHubLoad(false); }
+  else toast('סנכרון פאנל זאפ נכשל: '+(r.error||r.detail||'שגיאה'),false);
+});
 async function zapHubRebuild(){
   try{ const j=await api('/api/admin/zap/hub/rebuild',{method:'POST'},30000);
        toast(j.running?'עדכון כבר רץ':'מעדכן נתונים — 2-4 דקות',true); }catch(e){ toast('שגיאת רשת',false); }
