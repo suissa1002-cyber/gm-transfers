@@ -8,6 +8,8 @@
 ⚠️ כתובת הצל = ה-permalink ש-WooCommerce עצמו מחזיר לווריאציה. ניחוש שם המאפיין לפי ערך
 ("41mm" קיים גם ב-pa_בחירת-גודל-קוטר וגם ב-pa_גודל-מסך) נתן כתובת שלא בוחרת וריאציה → טווח
 מחירים בדף, וזאפ פוסלים הצגה כזו."""
+from __future__ import annotations
+
 import html as _html
 import logging
 import re
