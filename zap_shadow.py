@@ -263,7 +263,7 @@ def options(pid: int) -> dict:
             "has_sku": any(x["sku"] for x in g["vars"]),
             "query": f"{core} {spec}".strip(),
             "default_title": re.sub(r"\s+", " ", f"{lead} {core} {spec_title(spec)}").strip(),
-            "feed": zap_feed.fields(short, (smeta.get(sh["id"]) or {}) if sh else meta, g["importer"]),
+            "feed": zap_feed.fields(short, (smeta.get(sh["id"]) or {}) if sh else meta, g["importer"], p.get("name") or ""),
             "feed_set": bool(sh and (smeta.get(sh["id"]) or {}).get(zap_feed.K_WAR)),
             "shadow": {**_sh_view(sh), "url_ok": url_ok(g["attrs"], sh.get("url"))} if sh else None})
     if not groups:                                 # מוצר פשוט — כותרת למוצר עצמו
@@ -456,7 +456,7 @@ def apply(pid: int, items: list, by: str = "") -> dict:
                         body["meta_data"] += zap_feed.to_meta(feed, _own_details(smeta.get(sid) or {}))
                     r = requests.put(f"{base}/wp-json/wc/v3/products/{sid}", auth=auth, timeout=60, json=body)
                 else:
-                    feed = feed or zap_feed.fields(p.get("short_description") or "", pmeta, g["importer"])
+                    feed = feed or zap_feed.fields(p.get("short_description") or "", pmeta, g["importer"], p.get("name") or "")
                     fm = zap_feed.to_meta(feed, _own_details(pmeta))
                     img = [{"id": rep["image"]}] if rep.get("image") else [
                         {"id": x["id"]} for x in (p.get("images") or [])[:1]]

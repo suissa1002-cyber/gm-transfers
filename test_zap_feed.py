@@ -36,3 +36,6 @@ m={x["key"]:x["value"] for x in f.to_meta(f.clean(f.fields("<b>אחריות:</b>
 assert (m[f.K_WAR],m[f.K_BY],m[f.K_DET])==("12 חודשי אחריות",PX,"מכשיר חדש. יבוא מקביל. 12 חודשי אחריות יבואן מקביל."),m
 assert z._own_details(m)=="" and G("שנה אחריות",m)==(12,PX,"מקביל")
 print("✅ רשמי עם שם, מקביל בלי שם")
+H=lambda n,imp: (lambda r:(r["months"],r["by"],r["kind"]))(f.fields(f"<b>אחריות:</b> {X8} <b>תשלומים:</b>",{},imp,n))
+assert H("סמארטפון POCO X8 Pro 5G","יבואן רשמי")==(24,"המילטון","רשמי") and H("סמארטפון POCO X8 Pro 5G","יבואן מקביל")==(12,PX,"מקביל") and H("Samsung S26","יבואן רשמי")==(24,"","רשמי")
+print("✅ POCO רשמי = המילטון")

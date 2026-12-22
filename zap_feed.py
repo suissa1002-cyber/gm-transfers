@@ -70,7 +70,7 @@ def by_rule(d: dict) -> dict:
     return d
 
 
-def fields(short: str, meta: dict, importer: str = "") -> dict:
+def fields(short: str, meta: dict, importer: str = "", name: str = "") -> dict:
     """מה שיישלח לזאפ: הגדרה מפורשת במטא גוברת על מה שנקרא מהעמוד."""
     d = parse(warranty_line(short), importer)
     w, by = str(meta.get(K_WAR) or ""), str(meta.get(K_BY) or "")
@@ -81,6 +81,8 @@ def fields(short: str, meta: dict, importer: str = "") -> dict:
         d["kind"] = d["kind"] or (PARALLEL if PARALLEL in by else "")
     else:
         d = by_rule(d)
+    if d["kind"] == OFFICIAL and not d["by"] and re.search(r"\bpoco\b", name or "", re.I):
+        d["by"] = "המילטון"                          # אסי, 22/12/2026: POCO רשמי בלי שם בעמוד = המילטון
     try:
         d["days"] = int(str(meta.get(K_DAYS) or "").strip() or DAYS)
     except ValueError:
