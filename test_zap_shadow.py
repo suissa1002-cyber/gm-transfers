@@ -72,3 +72,12 @@ def _sku(v, s): return {**v, "sku": s}
 U = [_sku(V(1, "46mm", "blue", "10"), ""), _sku(V(2, "41mm", "white", "10"), "520916")]
 assert [g["unlinked"] for g in sorted(z.group_variations(U, {"520916": 0}), key=lambda g: g["rep"]["id"])] == [1, 0]
 print("✅ לא מקושר ≠ אין מלאי")
+# רשמי ומקביל = אותו מק"ט קופה: המלאי משותף, גם כשהמק"ט יושב רק על אחד מהם
+def I(i, imp, sku, price):
+    return {"id": i, "sku": sku, "price": price, "stock_status": "instock", "image": {"id": 9},
+            "permalink": f"https://x/p/?attribute_pa_color=black&attribute_pa_storage=00256gb&attribute_pa_אחריות-יבואן={imp}",
+            "attributes": [{"slug": "pa_color", "name": "צבע", "option": "שחור"}, {"slug": "pa_storage", "name": "נפח", "option": "256GB"},
+                           {"slug": "pa_אחריות-יבואן", "name": "אחריות יבואן", "option": imp}]}
+S2 = z.group_variations([I(1, "יבואן-רשמי", "520079", "3999"), I(2, "יבואן-מקביל", "", "3789")], {"520079": 5})
+assert [(g["pos_stock"], g["shared"], g["unlinked"]) for g in S2] == [(5, True, 0)] * 2, S2
+print("✅ מלאי משותף לשני היבואנים")

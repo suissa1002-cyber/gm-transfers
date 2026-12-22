@@ -5135,7 +5135,7 @@ function zshRender(){
     return `<div class="zshr${g.on?' on':''}">
       ${T?'':`<input type="checkbox" aria-label="${escW(g.label)}" ${g.on?'checked':''} onchange="zshTog(${i},this.checked)">`}
       <div style="flex:1;min-width:0"><div class="zshh"><b>${escW(g.label)}</b><span>${ils(g.price)}</span>
-        <span class="muted">${g.instock?'':'אזל באתר · '}${g.pos_stock>0?g.pos_stock+' בקופה':g.unlinked?'<b style="color:#b45309">לא מקושר לקופה — בדוק מלאי ידנית</b>':'<b style="color:#b45309">אין בקופה</b>'}${g.colors.length?' · '+escW(g.colors.join(', ')):''}</span>${state}</div>
+        <span class="muted">${g.instock?'':'אזל באתר · '}${g.pos_stock>0?g.pos_stock+' בקופה'+(g.shared?' (משותף לרשמי ולמקביל)':''):g.unlinked?'<b style="color:#b45309">לא מקושר לקופה — בדוק מלאי ידנית</b>':'<b style="color:#b45309">אין בקופה</b>'}${g.colors.length?' · '+escW(g.colors.join(', ')):''}</span>${state}</div>
         <div class="zshf">${sel}<input id="zsht${i}" value="${escW(g.title||'')}" placeholder="הכותרת שתישלח לזאפ" oninput="zshLive()"></div></div></div>`; }).join('');
   const orph=(D.orphans||[]).length?`<div class="zpend"><b>מוצרי צל שלא תואמים לאף תצורה:</b> ${D.orphans.map(o=>`#${o.id} ${escW(o.title)}`).join(' · ')}</div>`:'';
   root.innerHTML=`<div class="overlay"><div class="modal zshm" style="max-width:820px;text-align:right">

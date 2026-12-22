@@ -83,13 +83,15 @@ def group_variations(vs: list, stock: dict | None = None) -> list:
         ua = url_attrs(v.get("permalink") or "")
         colors = {str(a.get("slug") or "").lower() for a in attrs if _is_color(a)}
         key = tuple(sorted((k, x) for k, x in ua.items() if k not in colors))
+        imps = {str(a.get("slug") or "").lower() for a in attrs if _is_importer(a)}
+        base = tuple((k, x) for k, x in key if k not in imps)
         try:
             price = float(v.get("price") or 0)
         except (TypeError, ValueError):
             price = 0
         dims = [a for a in attrs if not _is_color(a)]
         g = groups.setdefault(key, {
-            "attrs": dict(key), "vars": [],
+            "attrs": dict(key), "vars": [], "base": base,
             "dims": [str(a["option"]) for a in dims if not _is_importer(a)],
             "ram": next((str(a["option"]) for a in dims if "ram" in str(a.get("slug") or "").lower()), ""),
             "importer": " ".join(str(a["option"]).replace("-", " ") for a in dims if _is_importer(a))})
@@ -97,19 +99,31 @@ def group_variations(vs: list, stock: dict | None = None) -> list:
                           "instock": v.get("stock_status") != "outofstock",
                           "color": next((str(a["option"]) for a in attrs if _is_color(a)), ""),
                           "url": v.get("permalink") or "", "image": (v.get("image") or {}).get("id")})
+    # ⚠️ רשמי ומקביל הם **אותו מק"ט קופה** (אסי, 22/12/2026), והמק"ט יושב רק על אחת הווריאציות. לכן
+    # המלאי נקבע לפי נפח+צבע ומשותף לשני היבואנים — לא "למקביל אין מלאי".
+    linked = {}
+    for g in groups.values():
+        for x in g["vars"]:
+            if x["sku"].isdigit():
+                k = (g["base"], x["color"])
+                linked[k] = max(linked.get(k, 0), stock.get(x["sku"], 0) or 0)
+    for g in groups.values():
+        g["shared"] = any(o is not g and o["base"] == g["base"] for o in groups.values())
+        for x in g["vars"]:
+            x["stk"] = linked.get((g["base"], x["color"]))      # None = לא מקושר, המלאי לא ידוע
     out = []
     for g in groups.values():
         priced = [x for x in g["vars"] if x["price"] > 1]
-        have = [x for x in priced if x["sku"] and stock.get(x["sku"], 0) > 0]
+        have = [x for x in priced if (x["stk"] or 0) > 0]
         live = have or [x for x in priced if x["instock"]] or priced
         if not live:
             continue                               # בלי מחיר אין מה לשדר
         g["rep"] = min(live, key=lambda x: x["price"])
         g["instock"] = any(x["instock"] for x in priced)
-        g["pos_stock"] = sum(max(0, stock.get(x["sku"], 0)) for x in g["vars"] if x["sku"])
+        g["pos_stock"] = sum(max(0, x["stk"] or 0) for x in g["vars"])
         # ⚠️ וריאציה בלי מק"ט קופה (ריק או "poco-x8-…") = המלאי **לא ידוע**, לא אפס. ב-Pixel 11 Pro XL
         # היו 13 יחידות על המדף והמסך כתב "אין בקופה" (אסי, 22/12/2026).
-        g["unlinked"] = sum(1 for x in g["vars"] if x["instock"] and not x["sku"].isdigit())
+        g["unlinked"] = sum(1 for x in g["vars"] if x["instock"] and x["stk"] is None)
         dims = [f"{d} RAM" if d == g["ram"] and "RAM" not in d.upper() else d for d in g["dims"]]
         # סדר כמו בכותרות זאפ: נפח/גודל ואז RAM
         dims.sort(key=lambda d: "RAM" in d.upper())
@@ -192,7 +206,7 @@ def options(pid: int) -> dict:
             "vid": g["rep"]["id"], "label": g["label"], "spec": g["spec"], "importer": g["importer"],
             "price": g["rep"]["price"], "instock": g["instock"],
             "colors": sorted({x["color"] for x in g["vars"] if x["color"]}),
-            "pos_stock": g["pos_stock"], "unlinked": g["unlinked"],
+            "pos_stock": g["pos_stock"], "unlinked": g["unlinked"], "shared": g["shared"],
             "has_sku": any(x["sku"] for x in g["vars"]),
             "query": f"{core} {g['spec']}".strip(),
             "default_title": re.sub(r"\s+", " ", f"{lead} {core} {g['spec']}").strip(),
