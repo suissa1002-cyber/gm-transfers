@@ -35,6 +35,9 @@ PREF_SOURCE = [2, 1, 3, 4]          # סטאר ראשון — הוראת אסי;
 STAR_BRANCH = 2
 BALANCE_TARGET = [2, 3, 4, 1]       # יעד השלמה לפי חוזק/חשיבות: סטאר→סיטי→עד הלום→גן
 REPL_MIN_SOURCE = 2                 # מקור חייב ≥2 כדי לתת 1 ולהישאר עם ≥1
+# ⛔ 22/12/2026 (אסי): "בוא נבטל כרגע את העברות השלמה" — האיזון האוטומטי בין סניפים כבוי.
+# הזמנות אתר ממשיכות לשדר רגיל (סניף→אתר). להחזיר: True.
+AUTO_BALANCE_ENABLED = False
 # processing = שולם. אפשר להרחיב ב-env, מופרד בפסיקים (למשל "processing,on-hold")
 STATUSES = [s.strip() for s in os.getenv("AUTO_TR_STATUSES", "processing").split(",") if s.strip()]
 # קטגוריות שמשדרים בהן בקשת **כמות** (מק"ט בלבד), בלי סריאל ספציפי — גם אם המוצר
@@ -376,7 +379,7 @@ def _handle_order(o: dict, catalog: dict, pins: dict = None, only_skus=None) -> 
             # ⚠️ איזון אוטומטי **רק למכשירים סריאליים** — לא לאביזרים/לא-סריאליים
             # (הוראת אסי). אחרת השלמה מיותרת מבלבלת את הסניף (הזמנה 47343: Anker
             # לא-סריאלי הפיק השלמה עד הלום→סיטי ששמואל שלח בטעות).
-            if is_serial and not _has_open_balance(sku):
+            if AUTO_BALANCE_ENABLED and is_serial and not _has_open_balance(sku):
                 eff = {b: int(stock.get(b) or 0) for b in (1, 2, 3, 4)}
                 for b, tk in used:
                     eff[b] = eff.get(b, 0) - tk     # מה שההזמנה כבר לקחה
