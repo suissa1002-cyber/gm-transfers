@@ -2390,8 +2390,8 @@ def _plan_record_fulfilled(cur, consumed, op_id, fb, tb):
         return
     for r in consumed:
         m = _ORDER_REF_RE.search(str(r.get("created_by") or ""))
-        if not m:
-            continue
+        if not m or str(r.get("created_by") or "").startswith("השלמה"):
+            continue          # השלמה אוטומטית בין סניפים — לא העברה של ההזמנה
         cur.execute(_q("""INSERT INTO plan_fulfilled
                           (order_number, op_id, from_branch, to_branch, product_id, name, qty, created_at)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)"""),

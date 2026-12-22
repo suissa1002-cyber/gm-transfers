@@ -14603,7 +14603,8 @@ def admin_plan_fulfilled(order: str = "", x_admin_key: Optional[str] = Header(No
         out["pending_requests"] = [
             {k: ln.get(k) for k in ("id", "product_id", "from_branch", "to_branch", "qty", "serial", "bcast")}
             for ln in db.plan_list()
-            if _re4.search(rf"הזמנת אתר #{_re4.escape(order)}(?!\d)", ln.get("created_by") or "")]
+            if _re4.search(rf"הזמנת אתר #{_re4.escape(order)}(?!\d)", ln.get("created_by") or "")
+            and not (ln.get("created_by") or "").startswith("השלמה")]
     return out
 
 
@@ -15617,8 +15618,11 @@ def _build_bcast_map(plan_lines):
     import re as _re
     agg = {}
     for ln in (plan_lines or []):
-        m2 = _re.search(r"הזמנת אתר #(\d+)", ln.get("created_by") or "")
-        if not m2:
+        cb = ln.get("created_by") or ""
+        m2 = _re.search(r"הזמנת אתר #(\d+)", cb)
+        # ⚠️ "השלמה אוטומטית · הזמנת אתר #N" = איזון בין סניפים (סיטי→סטאר וכו') שההזמנה רק
+        # הפעילה — לא חלק מהליקוט שלה. בלי זה התג הציג שידור ל-2 סניפים (#56083, 22/12).
+        if not m2 or cb.startswith("השלמה"):
             continue
         onum = m2.group(1)
         bname = cfg.branch_name(ln.get("from_branch"))
