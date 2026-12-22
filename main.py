@@ -2132,10 +2132,25 @@ def _owner_ids() -> set:
     return {x["id"] for x in db.users_list() if x["active"] and x["role"] == "owner"}
 
 
+_CLAUDE_UID = None
+
+
+def _claude_uid() -> int:
+    """Claude כמשתמש בצ'אט (22/12, אסי): מתייגים @Claude → הסוכן המקומי במק קורא, פועל ועונה בשרשור."""
+    global _CLAUDE_UID
+    if _CLAUDE_UID is None:
+        try:
+            _CLAUDE_UID = int(db.bot_user_ensure("claude", "Claude")["id"])
+        except Exception:  # noqa: BLE001
+            return 0
+    return _CLAUDE_UID
+
+
 def _chat_users() -> list:
     """משתמשים פעילים + נוכחות: online = בקשה ב-90 השניות האחרונות (GreenOS פתוח)."""
     import time as _tm
     now = _tm.time()
+    _claude_uid()
     out = []
     try:
         last = db.users_last_seen()   # שורד אתחול שרת (בניגוד ל-_PRESENCE שבזיכרון)
@@ -3013,7 +3028,7 @@ def chat_send(body: ChatIn):
     active = {x["id"] for x in db.users_list() if x["active"]}
     raw = [str(x) for x in (body.mentions or [])]
     if "all" in raw:   # @כולם
-        mentions = sorted(active - {u["id"]})
+        mentions = sorted(active - {u["id"], _claude_uid()})
     else:
         mentions = sorted({int(x) for x in raw if x.isdigit() and int(x) in active and int(x) != u["id"]})
     phone = re.sub(r"\D", "", body.wa_phone or "")[:15]
@@ -3069,8 +3084,13 @@ def admin_chat_post(body: AdminChatPostIn, x_admin_key: Optional[str] = Header(N
         if not p or int(p.get("topic_id") or 0) != int(body.topic_id or 0):
             raise HTTPException(400, "העדכון לא נמצא")
         reply_to = p.get("reply_to") or p["id"]
-    m = db.chat_add(0, (body.author or "Claude (פיתוח)")[:40], text, mentions, "", "", "", 0, "", reply_to,
+    author = (body.author or "Claude (פיתוח)")[:40]
+    as_claude = author.startswith("Claude")
+    uid = _claude_uid() if as_claude else 0
+    m = db.chat_add(uid, "Claude" if as_claude else author, text, mentions, "", "", "", 0, "", reply_to,
                     topic_id=int(body.topic_id or 0))
+    if uid:
+        db.chat_read_set(uid, m["id"], int(body.topic_id or 0))
     _chat_push(mentions, f"{m['user_name']} תייג/ה אותך", text[:140], int(body.topic_id or 0))
     return {"ok": True, "id": m["id"]}
 
@@ -3085,6 +3105,66 @@ def admin_chat_find(q: str, topic_id: int = 0, x_admin_key: Optional[str] = Head
         rows = [r for r in db.chat_list(topic_id=topic_id, limit=300) if q in (r.get("text") or "")]
     return {"messages": [{k: r.get(k) for k in ("id", "user_name", "text", "ts", "reply_to", "topic_id")}
                          for r in rows[-10:]]}
+
+
+@app.get("/api/admin/chat/claude-inbox")
+def admin_claude_inbox(after: int = -1, x_admin_key: Optional[str] = Header(None)):
+    """תיבת הדואר של Claude (לסוכן המקומי claude_inbox): הודעות חדשות שמיועדות אליו —
+    תיוג @Claude, תגובה בשרשור שהוא כתב בו, או הודעה בנושא שהוא אחראי עליו. מחזיר גם את
+    השרשור המלא לכל אחת. after=-1 → רק מחזיר את המזהה האחרון (התחלה בלי היסטוריה)."""
+    _require_admin(x_admin_key)
+    me = _claude_uid()
+    if after < 0:
+        return {"last_id": db.chat_max_id(), "items": [], "claude_id": me}
+    rows = db.chat_after_all(after, 300)
+    last = max([after] + [int(r["id"]) for r in rows])
+    roots = db.chat_roots_by_user(me)
+    names = {x["id"]: x["name"] for x in db.users_list()}
+    topics = {}
+    items = []
+    for r in rows:
+        if r.get("deleted") or r.get("system") or int(r.get("user_id") or 0) in (me, 0):
+            continue
+        tid = int(r.get("topic_id") or 0)
+        if tid and tid not in topics:
+            topics[tid] = db.topic_get(tid)
+        t = topics.get(tid) if tid else None
+        root = int(r.get("reply_to") or r["id"])
+        why = ("mention" if me in r["mentions"] else "thread" if root in roots
+               else "topic" if t and me in (t.get("assignees") or []) else "")
+        if not why:
+            continue
+        thr = db.chat_thread(root, 60)
+        def _m(x):
+            d = {"id": x["id"], "user_id": x["user_id"], "user": names.get(x["user_id"]) or x.get("user_name"),
+                 "text": "" if x.get("deleted") else x.get("text") or "", "ts": x["ts"],
+                 "mentions": [names.get(i, str(i)) for i in x["mentions"]]}
+            if x.get("attach_key") and not x.get("deleted"):
+                import wa
+                uid = x["attach_key"].split(":", 1)[-1]
+                d["attach"] = {"name": x.get("attach_name"), "mime": x.get("attach_mime"),
+                               "url": f"/api/chat/file/{uid}?t={wa.media_token(x['attach_key'])}"}
+            return d
+        items.append({"id": r["id"], "why": why, "root": root, "topic_id": tid,
+                      "topic_title": (t or {}).get("title") or "", "from_id": r["user_id"],
+                      "from": names.get(r["user_id"]) or r.get("user_name"),
+                      "from_owner": r["user_id"] in _owner_ids(),
+                      "message": _m(r), "thread": [_m(x) for x in thr]})
+    return {"last_id": last, "items": items, "claude_id": me}
+
+
+@app.post("/api/admin/chat/claude-ack/{mid}")
+def admin_claude_ack(mid: int, x_admin_key: Optional[str] = Header(None)):
+    """Claude ראה את ההודעה ומטפל → 👍 שלו על ההודעה + נקראה אצלו."""
+    _require_admin(x_admin_key)
+    me = _claude_uid()
+    m = db.chat_get(mid)
+    if not m:
+        raise HTTPException(404, "לא נמצא")
+    if me not in (m.get("likes") or []):
+        db.chat_like_toggle(mid, me)
+    db.chat_read_set(me, mid, int(m.get("topic_id") or 0))
+    return {"ok": True}
 
 
 @app.post("/api/chat/upload")

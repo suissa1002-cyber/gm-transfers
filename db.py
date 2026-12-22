@@ -5786,6 +5786,50 @@ def chat_search(q: str, limit: int = 20) -> list:
         return [_chat_row(r) for r in cur.fetchall()]
 
 
+def bot_user_ensure(username: str, name: str) -> dict:
+    """משתמש-סוכן (Claude) בצ'אט: אפשר לתייג אותו, אבל אי אפשר להתחבר בשמו (pw_hash ריק → pw_check=False)."""
+    u = user_get_by_username(username)
+    if u:
+        return u
+    with _conn() as c:
+        c.cursor().execute(_q("""INSERT INTO users (username, name, pw_hash, role, perms, active, created_at)
+                                 VALUES (?, ?, '', 'bot', '[]', 1, ?)"""), (username, name, now_iso()))
+    return user_get_by_username(username)
+
+
+def chat_after_all(after_id: int, limit: int = 300) -> list:
+    """הודעות חדשות מכל הנושאים (לתיבת הדואר של Claude)."""
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("SELECT * FROM team_chat WHERE id > ? ORDER BY id ASC LIMIT ?"), (int(after_id), int(limit)))
+        return [_chat_row(r) for r in cur.fetchall()]
+
+
+def chat_max_id() -> int:
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("SELECT MAX(id) AS m FROM team_chat"))
+        r = cur.fetchone()
+        return int((r["m"] if r else 0) or 0)
+
+
+def chat_thread(root_id: int, limit: int = 60) -> list:
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("SELECT * FROM team_chat WHERE id = ? OR reply_to = ? ORDER BY id ASC LIMIT ?"),
+                    (int(root_id), int(root_id), int(limit)))
+        return [_chat_row(r) for r in cur.fetchall()]
+
+
+def chat_roots_by_user(user_id: int) -> set:
+    """שרשורים שהמשתמש כתב בהם (עדכון ראשי או תגובה)."""
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("SELECT DISTINCT COALESCE(reply_to, id) AS r FROM team_chat WHERE user_id = ? AND deleted = 0"),
+                    (int(user_id),))
+        return {int(x["r"]) for x in cur.fetchall()}
+
+
 def chat_like_toggle(mid, user_id) -> list:
     m = chat_get(mid)
     if not m or m.get("deleted") or m.get("system"):
