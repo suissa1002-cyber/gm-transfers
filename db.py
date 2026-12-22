@@ -5777,6 +5777,15 @@ def chat_list(after_id=0, before_id=0, limit=60, topic_id=0) -> list:
         return rows
 
 
+def chat_search(q: str, limit: int = 20) -> list:
+    """חיפוש טקסט בכל הצ'אט (כל הנושאים, בלי תקרת 300 האחרונות) — לאיתור שרשור ישן."""
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("SELECT * FROM team_chat WHERE text LIKE ? ORDER BY id DESC LIMIT ?"),
+                    (f"%{q}%", int(limit)))
+        return [_chat_row(r) for r in cur.fetchall()]
+
+
 def chat_like_toggle(mid, user_id) -> list:
     m = chat_get(mid)
     if not m or m.get("deleted") or m.get("system"):

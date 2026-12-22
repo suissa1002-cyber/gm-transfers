@@ -3079,8 +3079,12 @@ def admin_chat_post(body: AdminChatPostIn, x_admin_key: Optional[str] = Header(N
 def admin_chat_find(q: str, topic_id: int = 0, x_admin_key: Optional[str] = Header(None)):
     """איתור הודעה בצ'אט (לתגובה בשרשור הנכון) — קריאה בלבד."""
     _require_admin(x_admin_key)
-    rows = [r for r in db.chat_list(topic_id=topic_id, limit=300) if q in (r.get("text") or "")]
-    return {"messages": [{k: r.get(k) for k in ("id", "user_name", "text", "ts", "reply_to")} for r in rows[-10:]]}
+    if topic_id < 0:      # -1 = כל הצ'אט, כל הנושאים, בלי תקרת 300 (שרשורים ישנים)
+        rows = list(reversed(db.chat_search(q, 20)))
+    else:
+        rows = [r for r in db.chat_list(topic_id=topic_id, limit=300) if q in (r.get("text") or "")]
+    return {"messages": [{k: r.get(k) for k in ("id", "user_name", "text", "ts", "reply_to", "topic_id")}
+                         for r in rows[-10:]]}
 
 
 @app.post("/api/chat/upload")
