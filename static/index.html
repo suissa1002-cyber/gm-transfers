@@ -5100,8 +5100,8 @@ function zshModels(D,g,r){
   if(cur){ g.mid=cur.modelid; return; }
   if(sure&&(!g.shadow||g.shadow.bad)){ g.mid=fit[0].modelid; g.title=fit[0].title; }
   else if(!fit.length&&!g.title) g.title=g.default_title;
-  // סימון מראש רק כשאין מה להחליט: דגם ודאי, יש בקופה, ואין תצורה אחרת (יבואן) על אותו דגם
-  const twin=D.groups.some(x=>x!==g&&x.query===g.query&&x.pos_stock>0);
+  // סימון מראש: דגם ודאי ויש בקופה. רשמי ומקביל על אותו דגם — תמיד הזול (כלל של ניהול זאפ, לכל משתמש), ואם כבר יש צל לאחד מהם לא מסמנים שני
+  const i=D.groups.indexOf(g), twin=D.groups.some((x,j)=>x!==g&&x.query===g.query&&x.pos_stock>0&&(x.shadow||x.price<g.price||(x.price===g.price&&j<i)));
   if(g.shadow) g.on=!!(g.shadow.bad||g.shadow.url_ok===false); else g.on=!!(sure&&g.pos_stock>0&&!twin);
 }
 // ערכים שהוקלדו נשמרים לפני כל רינדור — דגמי זאפ נטענים תוך כדי הקלדה
