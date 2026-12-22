@@ -477,7 +477,7 @@ def build() -> dict:
             "cats": cats[:3], "price": _num(p.get("price")), "url": p.get("permalink"),
             "site_stock": p.get("stock_status"), "cat_hidden": p.get("catalog_visibility") in ("hidden", "search"),
             "pos_stock": pos, "skus": len(skus),
-            "sku_stock": [{"sku": k, "label": lab, "stock": int(stock.get(k, 0) or 0)} for k, lab in skus][:12],
+            "sku_stock": [{"sku": k, "label": lab, "stock": int(stock.get(k, 0) or 0)} for k, lab in skus][:60],
             "in_feed": bool(f), "zap_hidden": meta.get("_woocommerce_zap_disable") == "yes",
             "zap_title": meta.get("_woocommerce_zap_product_name") or "",
             "is_shadow": is_shadow, "parent_id": int(meta["gm_parent_product_id"]) if meta.get("gm_parent_product_id", "").isdigit() else None,

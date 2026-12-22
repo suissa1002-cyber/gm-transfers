@@ -70,8 +70,11 @@ def _lead(name: str, cats: list) -> str:
     return m.group(1).strip() if m and len(m.group(1).split()) <= 3 else ""
 
 
-def group_variations(vs: list) -> list:
-    """וריאציות → תצורות (כל המאפיינים חוץ מצבע). המייצגת: הזולה שבמלאי."""
+def group_variations(vs: list, stock: dict | None = None) -> list:
+    """וריאציות → תצורות (כל המאפיינים חוץ מצבע). המייצגת: הזולה שיש **בקופה**; אין בקופה — הזולה באתר.
+    ⚠️ S26 Ultra 256GB: ₪3,699 היה של צבע בלי מלאי, ומה שיש בפועל עולה ₪3,789 (אסי, 22/12/2026:
+    "להקים לפי מה שיש לנו במלאי")."""
+    stock = stock or {}
     groups = {}
     for v in vs or []:
         attrs = [a for a in (v.get("attributes") or []) if a.get("option")]
@@ -95,11 +98,13 @@ def group_variations(vs: list) -> list:
     out = []
     for g in groups.values():
         priced = [x for x in g["vars"] if x["price"] > 1]
-        live = [x for x in priced if x["instock"]] or priced
+        have = [x for x in priced if x["sku"] and stock.get(x["sku"], 0) > 0]
+        live = have or [x for x in priced if x["instock"]] or priced
         if not live:
             continue                               # בלי מחיר אין מה לשדר
         g["rep"] = min(live, key=lambda x: x["price"])
         g["instock"] = any(x["instock"] for x in priced)
+        g["pos_stock"] = sum(max(0, stock.get(x["sku"], 0)) for x in g["vars"] if x["sku"])
         dims = [f"{d} RAM" if d == g["ram"] and "RAM" not in d.upper() else d for d in g["dims"]]
         # סדר כמו בכותרות זאפ: נפח/גודל ואז RAM
         dims.sort(key=lambda d: "RAM" in d.upper())
@@ -154,8 +159,14 @@ def _load(pid: int):
     return p, vs if isinstance(vs, list) else []
 
 
-def options(pid: int) -> dict:
+def _hub_stock(pid) -> tuple:
+    """(שורת המרכז, {מק"ט: מלאי קופה}) מהתמונה האחרונה."""
     import zap_hub
+    row = next((r for r in (zap_hub._load(zap_hub.K_SNAP).get("rows") or []) if r["id"] == int(pid)), {})
+    return row, {x["sku"]: x["stock"] for x in (row.get("sku_stock") or []) if x.get("sku")}
+
+
+def options(pid: int) -> dict:
     import zap_price
     zap_price._shadow_cache_clear()
     p, vs = _load(pid)
@@ -166,10 +177,9 @@ def options(pid: int) -> dict:
     meta = {m["key"]: str(m["value"]) for m in (p.get("meta_data") or [])}
     cats = [c.get("name") or "" for c in (p.get("categories") or [])]
     core, lead = core_name(p.get("name")), _lead(p.get("name"), cats)
-    row = next((r for r in (zap_hub._load(zap_hub.K_SNAP).get("rows") or []) if r["id"] == int(pid)), {})
-    stock = {x["sku"]: x["stock"] for x in (row.get("sku_stock") or []) if x.get("sku")}
+    row, stock = _hub_stock(pid)
     shadows, used, groups = _shadows(pid), set(), []
-    for g in group_variations(vs):
+    for g in group_variations(vs, stock):
         sh = next((s for s in shadows if s["id"] not in used and match_shadow(g["attrs"], s.get("url"))), None)
         if sh:
             used.add(sh["id"])
@@ -177,7 +187,7 @@ def options(pid: int) -> dict:
             "vid": g["rep"]["id"], "label": g["label"], "spec": g["spec"], "importer": g["importer"],
             "price": g["rep"]["price"], "instock": g["instock"],
             "colors": sorted({x["color"] for x in g["vars"] if x["color"]}),
-            "pos_stock": sum(stock.get(x["sku"], 0) for x in g["vars"] if x["sku"]),
+            "pos_stock": g["pos_stock"],
             "has_sku": any(x["sku"] for x in g["vars"]),
             "query": f"{core} {g['spec']}".strip(),
             "default_title": re.sub(r"\s+", " ", f"{lead} {core} {g['spec']}").strip(),
@@ -297,7 +307,7 @@ def apply(pid: int, items: list, by: str = "") -> dict:
         p, vs = _load(pid)
         if not p or p.get("type") != "variable":
             return {"ok": False, "error": "מוצר צל נוצר רק ממוצר עם וריאציות"}
-        groups = group_variations(vs)
+        groups = group_variations(vs, _hub_stock(pid)[1])
         shadows = _shadows(pid)
         mine = {int(s["id"]) for s in shadows}
         plan, titles = [], set()

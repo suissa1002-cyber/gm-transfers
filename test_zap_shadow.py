@@ -56,3 +56,7 @@ sid = r["done"][0]["id"]
 assert rows[50]["vis_act"]["pending"] and rows[50]["is_shadow_parent"] and rows[50]["vis_act"]["by"] == "אודי"
 assert rows[sid]["vis_act"]["kind"] == "shadow" and rows[sid]["vis_act"]["pending"] and rows[sid]["name"] == T46
 print("✅ הכל עבר")
+# מחיר התצורה = מה שיש בקופה, גם אם צבע בלי מלאי זול יותר
+VP = [V(1, "46mm", "blue", "1500"), V(2, "46mm", "yellow", "1639")]
+assert z.group_variations(VP, {"2": 1})[0]["rep"]["id"] == 2 and z.group_variations(VP)[0]["rep"]["id"] == 1
+print("✅ מלאי קופה")
