@@ -1264,9 +1264,8 @@
   .zshr{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
   .zshr.on{border-color:var(--brand);background:var(--brand-bg)} .zshr>input{width:18px;height:18px;margin-top:3px;flex:none}
   .zshh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:14px;margin-bottom:8px}
-  .zshf{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center} .zshf input,.zshf select{width:100%;min-width:0;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit}
+  .zshf{display:grid;grid-template-columns:1fr;gap:6px} .zshf input,.zshf select{width:100%;min-width:0;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit}
   .zshfoot{position:sticky;bottom:-1px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0 2px;background:var(--card)}
-  @media(max-width:640px){.zshf{grid-template-columns:1fr}}
   .zhwc:hover{border-color:var(--c)} .zhwc.on{background:color-mix(in srgb,var(--c) 10%,var(--card));border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
   .zhhint{background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
   .zhbulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-radius:10px;margin-bottom:8px;font-size:13px;background:var(--card);border:1px solid var(--line)}
@@ -5103,7 +5102,7 @@ function zshModels(D,g,r){
   else if(!fit.length&&!g.title) g.title=g.default_title;
   // סימון מראש רק כשאין מה להחליט: דגם ודאי, במלאי, ואין תצורה אחרת (יבואן) על אותו דגם
   const twin=D.groups.some(x=>x!==g&&x.query===g.query);
-  if(g.shadow) g.on=!!(g.title&&(g.shadow.bad||g.shadow.url_ok===false)); else g.on=!!(sure&&g.instock&&!twin);
+  if(g.shadow) g.on=!!(g.shadow.bad||g.shadow.url_ok===false); else g.on=!!(sure&&g.instock&&!twin);
 }
 // ערכים שהוקלדו נשמרים לפני כל רינדור — דגמי זאפ נטענים תוך כדי הקלדה
 function zshSave(){ const D=S.zsh; if(!D) return; D.groups.forEach((g,i)=>{ const t=document.getElementById('zsht'+i); if(t&&t.value!==(g.title||'')){ g.title=t.value; g.touched=true; } }); }
