@@ -635,6 +635,23 @@ def _zap_scan_job_hours(cat=None):
     return _zap_scan_job(cat)
 
 
+def _zap_stock_job():
+    """צללים בזאפ עוקבים אחרי המלאי באתר: אזל → מוסתר, חזר → חוזר (אסי, 22/12/2026)."""
+    try:
+        import zap_stock
+        res = zap_stock.run(dry=False)
+        msg = res.get("error") or (f"{len(res['failed'])} עדכונים נכשלו" if res.get("failed") else "")
+        # אותה תקלה נבדקת כל חצי שעה — התראה אחת ביום מספיקה
+        key = datetime.now().strftime("%Y-%m-%d")
+        if msg and db.sales_state_get("zap_stock:alerted") != key:
+            _tg_admin(f"⚠️ זאפ — הסתרה אוטומטית של צללים שאזלו: {msg}")
+            db.sales_state_set("zap_stock:alerted", key)
+        return res
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap stock job failed: %s", e)
+        return {"ok": False, "error": str(e)}
+
+
 def _zap_watchdog_job(cat=None):
     """ממשיך סריקת זאפ שנעצרה באמצע.
     ⚠️ הסריקה רצה בת'רד; deploy או מיחזור מופע הורגים אותה, ואז ההתקדמות
@@ -1125,6 +1142,8 @@ def register_recurring_jobs():
     scheduler.add_job(_zap_stale_guard_job, "interval", minutes=30,
                       id="zap_stale_guard", max_instances=1, coalesce=True,
                       misfire_grace_time=900)
+    scheduler.add_job(_zap_stock_job, "interval", minutes=30, id="zap_stock", max_instances=1,
+                      coalesce=True, misfire_grace_time=900)
     # ⚠️ שומר סף לסריקה: ת'רד שנהרג (deploy/מיחזור מופע ב-Render) השאיר סריקה
     # חצי-גמורה, והתמונה במסך נשארה ישנה עד שמישהו הריץ ידנית. כל 10 דקות
     # בודקים אם הסריקה נעצרה באמצע וממשיכים אותה (אסי, 27/07/2026).
@@ -17777,6 +17796,19 @@ def zap_visibility_bulk(body: ZapBulkVisIn, x_admin_key: Optional[str] = Header(
     if done:
         _zap_vis_record(done, bool(body.hidden))
     return res
+
+
+class ZapAutoStockIn(BaseModel):
+    dry: bool = True
+    adopt: list[int] = []      # צללים שהוסתרו ידנית כי אזלו — יחזרו לבד כשהמלאי חוזר
+
+
+@app.post("/api/admin/zap/auto-stock")
+def zap_auto_stock(body: ZapAutoStockIn, x_admin_key: Optional[str] = Header(None)):
+    """הסתרה/החזרה אוטומטית של צללים לפי המלאי באתר. dry=True — רק מה היה קורה."""
+    _require_admin(x_admin_key)
+    import zap_stock
+    return zap_stock.run(dry=body.dry, adopt=[] if body.dry else body.adopt)
 
 
 class ZapTitleIn(BaseModel):
