@@ -380,6 +380,9 @@ def _beat(msg: str, done: int = 0, total: int = 0):
 def build() -> dict:
     import zap_price
     import zap_scan
+    # ⚠️ חותמת = תחילת הקריאה. בנייה נמשכת ~5 דק׳, ופעולה שנעשתה באמצע נחשבה "ישנה מהתמונה"
+    # ונעלמה מהמסך (2 צללים של Pixel 11 Pro XL, 22/12/2026).
+    started = datetime.now().isoformat(timespec="seconds")
     _beat("קורא את הקטלוג…")
     cat = _catalog_all()
     if not cat:
@@ -552,7 +555,7 @@ def build() -> dict:
         "sources": {"catalog": len(cat), "feed": len(feed), "panel": len(pmap),
                     "pos": len(stock), "scan": len(scan), "shadows": len(shadow_ids)},
     }
-    snap = {"at": datetime.now().isoformat(timespec="seconds"), "rows": rows,
+    snap = {"at": started, "rows": rows,
             "gone": gone[:200], "summary": summary,
             "verdict_labels": {k: {"label": v[0], "prio": v[1], "color": v[2]} for k, v in VERDICTS.items()}}
     db.sales_state_set(K_SNAP, json.dumps(snap, ensure_ascii=False))
