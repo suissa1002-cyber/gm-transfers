@@ -40,6 +40,8 @@ K_PANEL = "zap_panel:products"     # {at, rows:[{pid, state, modelid, zap_name, 
 K_CLICKS = "zap_panel:clicks"      # {at, from, to, by_slug:{slug:n}, total}
 K_BILLING = "zap_hub:billing"      # {amount, fixed, clicks, period, cpc}
 
+K_ACTS = "zap_hub:vis_actions"     # {pid: {hidden, by, at}} — הסתרה/הצגה שבוצעה מהמסך (22/12)
+
 CLICK_BURN = 20                    # קליקים בתקופה בלי אף מכירה = "משלמים בלי למכור"
 CAP_CATS = {"מכשירים", "טאבלטים"}   # תחומים שבהם נפח מבדיל בין דגמים (מוצרי צל)
 
@@ -516,8 +518,47 @@ def job():
     db.sales_state_set(K_PROG, "")
 
 
+def record_vis(pids, hidden: bool, by: str = ""):
+    """נרשם מי הסתיר/הציג ומתי — כדי שכל המשתמשים יראו את אותו מצב מיד (התמונה עצמה
+    נבנית כל 6 שעות), ושמוצר שסומן להסתרה אבל זאפ עוד מציג אותו יופיע "בתהליך"
+    ולא ייראה אצל אחד מוסתר ואצל השני גלוי (אסי, 22/12/2026)."""
+    acts = _load(K_ACTS) or {}
+    now = datetime.now()
+    acts = {k: v for k, v in acts.items()
+            if (now - datetime.fromisoformat(v.get("at") or now.isoformat())).days < 30}
+    for p in pids or []:
+        acts[str(int(p))] = {"hidden": bool(hidden), "by": by or "", "at": now.isoformat(timespec="seconds")}
+    db.sales_state_set(K_ACTS, json.dumps(acts, ensure_ascii=False))
+
+
+def overlay(snap: dict) -> dict:
+    """מחיל על התמונה את הפעולות שבוצעו אחריה, ומסמן pending עד שפאנל זאפ משקף אותן:
+    הסתרה — כל עוד המוצר עדיין מופיע בפאנל; הצגה — כל עוד עדיין לא מופיע."""
+    acts = _load(K_ACTS) or {}
+    snap_at = snap.get("at") or ""
+    try:   # פעולות מלפני הרישום הזה (או מהמסך הישן) — מיומן הפעולות של zap_price, בלי "מי"
+        import zap_price
+        for pid, a in (zap_price.acts() or {}).items():
+            if a.get("kind") in ("hidden", "shown") and str(pid) not in acts and (a.get("at") or "") > snap_at:
+                acts[str(pid)] = {"hidden": a["kind"] == "hidden", "by": "", "at": a["at"]}
+    except Exception:  # noqa: BLE001
+        pass
+    if not acts or not snap.get("rows"):
+        return snap
+    for r in snap["rows"]:
+        a = acts.get(str(r["id"]))
+        if not a:
+            continue
+        if snap_at > (a.get("at") or "") and bool(r.get("zap_hidden")) != bool(a.get("hidden")):
+            continue     # שונה מאז ישירות בווקומרס — הפעולה הישנה כבר לא בתוקף
+        r["zap_hidden"] = bool(a["hidden"])
+        pending = bool(r.get("on_zap")) if a["hidden"] else not r.get("on_zap")
+        r["vis_act"] = {**a, "pending": pending}
+    return snap
+
+
 def latest() -> dict:
-    return _load(K_SNAP)
+    return overlay(_load(K_SNAP))
 
 
 def progress() -> dict:

@@ -17669,7 +17669,19 @@ def zap_visibility_set(product_id: int = 0, pid: int = 0, hidden: int = 1, sku: 
     target = product_id or pid
     if not target and not sku.strip():
         raise HTTPException(400, "צריך מק״ט או מזהה מוצר")
-    return zap_price.zap_visibility(target, bool(hidden), sku)
+    res = zap_price.zap_visibility(target, bool(hidden), sku)
+    if res.get("ok") and res.get("product_id"):
+        _zap_vis_record([res["product_id"]], bool(hidden))
+    return res
+
+
+def _zap_vis_record(pids, hidden):
+    try:
+        import zap_hub
+        u = _current_user()
+        zap_hub.record_vis(pids, hidden, (u or {}).get("name") or "")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap vis record failed: %s", e)
 
 
 
@@ -17705,7 +17717,11 @@ def zap_visibility_bulk(body: ZapBulkVisIn, x_admin_key: Optional[str] = Header(
         pids = sorted(cat_pids - keep)
         if not pids:
             return {"ok": False, "error": "לא נמצאו מוצרים בקטגוריה"}
-    return zap_price.zap_visibility_bulk(pids, body.hidden)
+    res = zap_price.zap_visibility_bulk(pids, body.hidden)
+    done = [x["id"] for x in res.get("rows") or []]
+    if done:
+        _zap_vis_record(done, bool(body.hidden))
+    return res
 
 
 class ZapTitleIn(BaseModel):
