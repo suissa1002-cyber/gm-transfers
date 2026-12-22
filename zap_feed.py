@@ -4,6 +4,7 @@
 • משלוח לזאפ תמיד חינם.
 • אספקה תמיד עד 6 ימי עסקים, אלא אם נקבע אחרת נקודתית למוצר. ברירת המחדל יושבת בתוסף Cetu Zap,
   ולכן כותבים מטא רק כשהערך שונה מ-6.
+• יבואן רשמי נשלח עם שמו. כל השאר נשלח כ"יבואן מקביל", בלי שם (גם לא Green Mobile).
 • אחריות נקבעת לכל מוצר לגופו: קוראים את שורת "אחריות:" של אותו מוצר, ומה שלא כתוב בה נשאר ריק.
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ DAYS = 6
 K_WAR, K_BY, K_DET = "_woocommerce_zap_warranty", "_gm_zap_warrantyby", "_woocommerce_zap_product_description"
 K_DAYS, K_SHIP = "_woocommerce_zap_delivery", "_woocommerce_zap_shipment"
 OFFICIAL, PARALLEL = "רשמי", "מקביל"
+BY_PARALLEL = "יבואן מקביל"
 # רק שמות מוכרים: שם שלא זוהה נשאר ריק ("עדיף ריק מתיאור כללי" — זאפ, 05/11/2026)
 _BY = [(r"בנדא\s*מגנטיק", "בנדא מגנטיק"), (r"בנדא", "בנדא"), (r"המילטון", "המילטון"), (r"ישפאר|שיפאר", "ישפאר"),
        (r"מודן", "מודן"), (r"גולן אימפורטס", "גולן אימפורטס"), (r"\bDCS\b", "DCS מחשבים"), (r"סאני", "סאני"),
@@ -61,14 +63,24 @@ def parse(line: str, importer: str = "") -> dict:
     return {"months": _months(seg), "by": by, "kind": kind}
 
 
+def by_rule(d: dict) -> dict:
+    """הכלל של אסי: לא רשמי = "יבואן מקביל" בלי שם. שם של יבואן אחר שכתוב בעמוד בלי "רשמי" (סל נאו וכו') נשאר לבדיקה."""
+    if d["kind"] == PARALLEL or (not d["kind"] and d["months"] and d["by"] in ("", "Green Mobile")):
+        return {**d, "kind": PARALLEL, "by": BY_PARALLEL}
+    return d
+
+
 def fields(short: str, meta: dict, importer: str = "") -> dict:
     """מה שיישלח לזאפ: הגדרה מפורשת במטא גוברת על מה שנקרא מהעמוד."""
     d = parse(warranty_line(short), importer)
-    w = str(meta.get(K_WAR) or "")
-    if w:
+    w, by = str(meta.get(K_WAR) or ""), str(meta.get(K_BY) or "")
+    if w or by:                                      # כבר הוגדר למוצר — מציגים את מה שהוגדר, הכלל לא דורס
         e = parse(w, importer)
         d = {k: e[k] or d[k] for k in d}
-    d["by"] = str(meta.get(K_BY) or "") or d["by"]
+        d["by"] = by or d["by"]
+        d["kind"] = d["kind"] or (PARALLEL if PARALLEL in by else "")
+    else:
+        d = by_rule(d)
     try:
         d["days"] = int(str(meta.get(K_DAYS) or "").strip() or DAYS)
     except ValueError:
@@ -94,9 +106,10 @@ def clean(f: dict) -> dict:
 def to_meta(f: dict, details: str = "") -> list:
     """מטא לפיד. "יבואן רשמי" בתוך WARRANTY הוא הנוסח שזאפ מציג כ"יבוא רשמי" (אומת ב-Fold8);
     השם עצמו ב-WARRANTYBY (אומת ב-Pixel 11). details קיים (SIM/eSIM/NFC) לא נדרס."""
-    imp = f"יבואן {f['kind']}" if f["kind"] else ""
+    # ⚠️ "יבוא מקביל" בתוך WARRANTY לא נקלט בזאפ (OnePlus 15, דגם 1256028: "יבוא - לא צוין") — לכן ב-DETAILS וב-WARRANTYBY
+    imp = "יבואן רשמי" if f["kind"] == OFFICIAL else ""
     war = f"{f['months']} חודשי אחריות" if f["months"] else ""
-    if not details and (war or imp):
+    if not details and (war or f["kind"]):
         details = " ".join(x for x in ("מכשיר חדש.", f"יבוא {f['kind']}." if f["kind"] else "",
                                        f"{war} {f['by']}".strip() + "." if war else "") if x)
     return [{"key": K_WAR, "value": f"{war} {imp}".strip() if war else ""}, {"key": K_BY, "value": f["by"]},

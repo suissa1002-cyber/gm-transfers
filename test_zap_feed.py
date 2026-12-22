@@ -26,3 +26,13 @@ assert f.blocked([{"id":1954,"name":"טאבלטים"},{"id":1961,"name":"Xiaomi 
 import zap_shadow as z
 assert z._own_details({f.K_DET:m[f.K_DET]})=="" and "eSIM" in z._own_details({f.K_DET:"מכשיר חדש. תומך SIM פיזי. תומך eSIM. תומך NFC. 12 חודשי אחריות Green Mobile."})
 print("✅ שדות פיד")
+G=lambda line,meta={},imp="": (lambda r:(r["months"],r["by"],r["kind"]))(f.fields(f"<b>אחריות:</b> {line} <b>תשלומים:</b>",meta,imp))
+PX="יבואן מקביל"
+assert G("שנה אחריות")==(12,PX,"מקביל") and G('12 חודשי אחריות ע"י היבואן Green Mobile אפשרות לעד 12')==(12,PX,"מקביל") and G("12 חודשי אחריות יבואן")==(12,PX,"מקביל")
+assert G(F9,{},"יבואן מקביל")==(12,PX,"מקביל") and G(F9,{},"יבואן רשמי")==(24,"המילטון","רשמי") and G("שנה אחריות על ידי סל נאו.")==(12,"סל נאו","")
+assert G("אחריות לטיב המוצר")==(0,"","")
+assert G("שנה אחריות",{f.K_WAR:"12 חודשי אחריות",f.K_BY:"Green Mobile"})==(12,"Green Mobile","")      # Pixel: הגדרה קיימת לא נדרסת
+m={x["key"]:x["value"] for x in f.to_meta(f.clean(f.fields("<b>אחריות:</b> שנה אחריות",{})))}
+assert (m[f.K_WAR],m[f.K_BY],m[f.K_DET])==("12 חודשי אחריות",PX,"מכשיר חדש. יבוא מקביל. 12 חודשי אחריות יבואן מקביל."),m
+assert z._own_details(m)=="" and G("שנה אחריות",m)==(12,PX,"מקביל")
+print("✅ רשמי עם שם, מקביל בלי שם")

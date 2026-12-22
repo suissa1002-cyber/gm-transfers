@@ -5155,12 +5155,14 @@ function zshRender(){
 function zshFeed(g,i){
   const f=g.feed; if(!f||!g.on) return '';
   const o=(v,t)=>`<option value="${v}" ${f.kind===v?'selected':''}>${t}</option>`, miss=[+f.months?'':'משך אחריות',f.by?'':'נותן אחריות',f.kind?'':'סוג יבוא'].filter(Boolean);
-  return `<div class="zshd"><label>סוג יבוא<select id="zshfkind${i}" onchange="zshSave();zshRender()">${o('','לא צוין')}${o('רשמי','יבואן רשמי')}${o('מקביל','יבואן מקביל')}</select></label>
+  return `<div class="zshd"><label>סוג יבוא<select id="zshfkind${i}" onchange="zshKind(${i})">${o('','לא צוין')}${o('רשמי','יבואן רשמי')}${o('מקביל','יבואן מקביל')}</select></label>
     <label>אחריות (חודשים)<input id="zshfmonths${i}" type="number" min="0" max="120" value="${+f.months||''}" onchange="zshSave();zshRender()"></label>
     <label>נותן האחריות<input id="zshfby${i}" value="${escW(f.by||'')}" placeholder="למשל המילטון" onchange="zshSave();zshRender()"></label>
     <label>אספקה (ימי עסקים)<input id="zshfdays${i}" type="number" min="1" max="60" value="${+f.days||6}" onchange="zshSave();zshRender()"></label>
     <small>משלוח חינם נשלח תמיד. ${f.line?'בעמוד המוצר כתוב: '+escW(f.line.slice(0,90)):'בעמוד המוצר לא כתובה אחריות'}${miss.length?`<br><b style="color:#b45309">יופיע בזאפ כ"לא צוין": ${miss.join(', ')}</b>`:''}</small></div>`;
 }
+// מקביל נשלח תמיד בלי שם היבואן; רשמי — עם שמו
+function zshKind(i){ zshSave(); const f=S.zsh.groups[i].feed; if(f.kind==='מקביל') f.by='יבואן מקביל'; else if(f.by==='יבואן מקביל') f.by=''; zshRender(); }
 function zshLive(){ zshSave(); zshFoot(); }
 function zshFoot(){
   const D=S.zsh, b=document.getElementById('zshgo'), m=document.getElementById('zshmsg'); if(!D||!b) return;
