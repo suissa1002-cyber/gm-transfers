@@ -204,7 +204,7 @@ def _load(pid: int):
     import zap_price
     base, auth = zap_price._wc()
     r = requests.get(f"{base}/wp-json/wc/v3/products/{int(pid)}", auth=auth, timeout=45, params={
-        "_fields": "id,name,type,price,permalink,stock_status,categories,brands,images,meta_data"})
+        "_fields": "id,name,type,price,permalink,stock_status,categories,brands,images,meta_data,short_description"})
     p = r.json() if r.ok else {}
     if not p.get("id"):
         return None, []
@@ -216,6 +216,17 @@ def _load(pid: int):
     return p, vs if isinstance(vs, list) else []
 
 
+def _metas(ids: list) -> dict:
+    """{id: מטא} של מוצרי הצל הקיימים — מה שכבר נשלח לזאפ."""
+    if not ids:
+        return {}
+    import zap_price
+    base, auth = zap_price._wc()
+    r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=45, params={
+        "include": ",".join(map(str, ids)), "per_page": 100, "status": "any", "_fields": "id,meta_data"})
+    return {x["id"]: {m["key"]: m["value"] for m in (x.get("meta_data") or [])} for x in (r.json() if r.ok else [])}
+
+
 def _hub_stock(pid) -> tuple:
     """(שורת המרכז, {מק"ט: מלאי קופה}) מהתמונה האחרונה."""
     import zap_hub
@@ -224,6 +235,7 @@ def _hub_stock(pid) -> tuple:
 
 
 def options(pid: int) -> dict:
+    import zap_feed
     import zap_price
     zap_price._shadow_cache_clear()
     p, vs = _load(pid)
@@ -237,6 +249,7 @@ def options(pid: int) -> dict:
     in_name = name_caps(p.get("name"))
     row, stock = _hub_stock(pid)
     shadows, used, groups = _shadows(pid), set(), []
+    short, smeta = p.get("short_description") or "", _metas([s["id"] for s in shadows])
     for g in group_variations(vs, stock):
         sh = next((s for s in shadows if s["id"] not in used and match_shadow(g["attrs"], s.get("url"))), None)
         if sh:
@@ -250,6 +263,8 @@ def options(pid: int) -> dict:
             "has_sku": any(x["sku"] for x in g["vars"]),
             "query": f"{core} {spec}".strip(),
             "default_title": re.sub(r"\s+", " ", f"{lead} {core} {spec_title(spec)}").strip(),
+            "feed": zap_feed.fields(short, (smeta.get(sh["id"]) or {}) if sh else meta, g["importer"]),
+            "feed_set": bool(sh and (smeta.get(sh["id"]) or {}).get(zap_feed.K_WAR)),
             "shadow": {**_sh_view(sh), "url_ok": url_ok(g["attrs"], sh.get("url"))} if sh else None})
     if not groups:                                 # מוצר פשוט — כותרת למוצר עצמו
         groups = [{"vid": None, "label": "המוצר עצמו", "spec": "", "importer": "",
@@ -262,7 +277,7 @@ def options(pid: int) -> dict:
             "hidden": meta.get("_woocommerce_zap_disable") == "yes",
             "zap_title": meta.get("_woocommerce_zap_product_name") or "",
             "mode": "title" if len(groups) == 1 and not shadows else "shadow",
-            "groups": groups, "orphans": orphans}
+            "blocked": zap_feed.blocked(p.get("categories") or []), "groups": groups, "orphans": orphans}
 
 
 def _sh_view(s: dict) -> dict:
@@ -377,9 +392,16 @@ def models(q: str) -> dict:
 
 
 # ───────────────────────── ביצוע ─────────────────────────
+def _own_details(meta: dict) -> str:
+    """תיאור לזאפ שנכתב ידנית (SIM/eSIM/NFC) נשמר; תיאור שאנחנו יצרנו נבנה מחדש לפי השדות."""
+    d = str(meta.get("_woocommerce_zap_product_description") or "")
+    return "" if re.fullmatch(r"מכשיר חדש\.(?: יבוא \S+\.)?(?: \d+ חודשי אחריות[^.]*\.)?", d) else d
+
+
 def apply(pid: int, items: list, by: str = "") -> dict:
     """items: [{vid, title, modelid?, shadow_id?}]. shadow_id = תיקון צל קיים (כותרת + כתובת + מחיר).
     האב מוסתר מזאפ רק אחרי שלפחות צל אחד קיים בפועל."""
+    import zap_feed
     import zap_hub
     import zap_price
     if not items:
@@ -412,18 +434,30 @@ def apply(pid: int, items: list, by: str = "") -> dict:
                 if ex:
                     return {"ok": False, "error": f"כבר קיים מוצר צל ל-{g['label']} (#{ex['id']}) — פתח את החלון מחדש"}
             titles.add(title.lower())
-            plan.append((g, title, sid, it.get("modelid")))
+            feed = None
+            if isinstance(it.get("feed"), dict):   # דף ישן בלי השדות — לא נוגעים בקיים
+                try:
+                    feed = zap_feed.clean(it["feed"])
+                except ValueError as e:
+                    return {"ok": False, "error": f"{g['label']}: {e}"}
+            plan.append((g, title, sid, it.get("modelid"), feed))
         base, auth = zap_price._wc()
         done, failed = [], []
-        for g, title, sid, mid in plan:
+        pmeta = {m["key"]: m["value"] for m in (p.get("meta_data") or [])}
+        smeta = _metas([sid for _, _, sid, _, f in plan if sid and f])
+        for g, title, sid, mid, feed in plan:
             rep = g["rep"]
             body = {"name": title, "external_url": rep["url"], "regular_price": f"{rep['price']:g}",
                     "sale_price": "", "stock_status": "instock" if g["instock"] else "outofstock"}
             try:
                 if sid:
                     body["meta_data"] = [{"key": "_woocommerce_zap_product_name", "value": title}]
+                    if feed:
+                        body["meta_data"] += zap_feed.to_meta(feed, _own_details(smeta.get(sid) or {}))
                     r = requests.put(f"{base}/wp-json/wc/v3/products/{sid}", auth=auth, timeout=60, json=body)
                 else:
+                    feed = feed or zap_feed.fields(p.get("short_description") or "", pmeta, g["importer"])
+                    fm = zap_feed.to_meta(feed, _own_details(pmeta))
                     img = [{"id": rep["image"]}] if rep.get("image") else [
                         {"id": x["id"]} for x in (p.get("images") or [])[:1]]
                     body.update({
@@ -433,7 +467,8 @@ def apply(pid: int, items: list, by: str = "") -> dict:
                         "meta_data": [{"key": "gm_parent_product_id", "value": str(pid)},
                                       {"key": "_woocommerce_zap_product_name", "value": title}] + [
                             {"key": m["key"], "value": m["value"]} for m in (p.get("meta_data") or [])
-                            if m.get("key") in zap_price._ZAP_INHERIT_META and m.get("value")]})
+                            if m.get("key") in zap_price._ZAP_INHERIT_META and m.get("value")
+                            and m["key"] not in {x["key"] for x in fm}] + fm})
                     r = requests.post(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=60, json=body)
                 new = r.json() if r.ok else {}
             except Exception as e:  # noqa: BLE001
@@ -460,6 +495,7 @@ def apply(pid: int, items: list, by: str = "") -> dict:
                                    bool(fresh and hidden_ok))
         zap_price._shadow_cache_clear()
         return {"ok": bool(done), "done": done, "failed": failed, "parent_hidden": hidden_ok,
+                "blocked": zap_feed.blocked(p.get("categories") or []),
                 "error": "" if done else (failed[0]["error"] if failed else "נכשל")}
     finally:
         _LOCK.release()

@@ -1265,6 +1265,8 @@
   .zshr.on{border-color:var(--brand);background:var(--brand-bg)} .zshr>input{width:18px;height:18px;margin-top:3px;flex:none}
   .zshh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:14px;margin-bottom:8px}
   .zshf{display:grid;grid-template-columns:1fr;gap:6px} .zshf input,.zshf select{width:100%;min-width:0;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit}
+  .zshd{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px} .zshd label{font-size:12px;color:var(--muted)} .zshd small{grid-column:1/-1;font-size:12px;line-height:1.6}
+  .zshd input,.zshd select{display:block;width:100%;min-width:0;margin-top:3px;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:inherit}
   .zshfoot{position:sticky;bottom:-1px;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0 2px;background:var(--card)}
   .zhwc:hover{border-color:var(--c)} .zhwc.on{background:color-mix(in srgb,var(--c) 10%,var(--card));border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
   .zhhint{background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
@@ -5105,7 +5107,8 @@ function zshModels(D,g,r){
   if(g.shadow) g.on=!!(g.shadow.bad||g.shadow.url_ok===false); else g.on=!!(sure&&g.pos_stock>0&&!twin);
 }
 // ערכים שהוקלדו נשמרים לפני כל רינדור — דגמי זאפ נטענים תוך כדי הקלדה
-function zshSave(){ const D=S.zsh; if(!D) return; D.groups.forEach((g,i)=>{ const t=document.getElementById('zsht'+i); if(t&&t.value!==(g.title||'')){ g.title=t.value; g.touched=true; } }); }
+const zshFd=(i,k)=>document.getElementById('zshf'+k+i);
+function zshSave(){ const D=S.zsh; if(!D) return; D.groups.forEach((g,i)=>{ if(g.feed) ['months','by','kind','days'].forEach(k=>{ const e=zshFd(i,k); if(e) g.feed[k]=e.value; }); const t=document.getElementById('zsht'+i); if(t&&t.value!==(g.title||'')){ g.title=t.value; g.touched=true; } }); }
 function zshPick(i,v){ const g=S.zsh.groups[i]; zshSave(); g.touched=true;
   const m=(g.models||[]).find(x=>String(x.modelid)===v); g.mid=m?m.modelid:null; if(m) g.title=m.title; else if(v==='own') g.title=g.default_title;
   if(m||v==='own') g.on=true; zshRender(); }
@@ -5136,17 +5139,27 @@ function zshRender(){
       ${T?'':`<input type="checkbox" aria-label="${escW(g.label)}" ${g.on?'checked':''} onchange="zshTog(${i},this.checked)">`}
       <div style="flex:1;min-width:0"><div class="zshh"><b>${escW(g.label)}</b><span>${ils(g.price)}</span>
         <span class="muted">${g.instock?'':'אזל באתר · '}${g.pos_stock>0?g.pos_stock+' בקופה'+(g.shared?' (משותף לרשמי ולמקביל)':''):g.unlinked?'<b style="color:#b45309">לא מקושר לקופה — בדוק מלאי ידנית</b>':'<b style="color:#b45309">אין בקופה</b>'}${g.colors.length?' · '+escW(g.colors.join(', ')):''}</span>${state}</div>
-        <div class="zshf">${sel}<input id="zsht${i}" value="${escW(g.title||'')}" placeholder="הכותרת שתישלח לזאפ" oninput="zshLive()"></div></div></div>`; }).join('');
+        <div class="zshf">${sel}<input id="zsht${i}" value="${escW(g.title||'')}" placeholder="הכותרת שתישלח לזאפ" oninput="zshLive()"></div>${zshFeed(g,i)}</div></div>`; }).join('');
   const orph=(D.orphans||[]).length?`<div class="zpend"><b>מוצרי צל שלא תואמים לאף תצורה:</b> ${D.orphans.map(o=>`#${o.id} ${escW(o.title)}`).join(' · ')}</div>`:'';
   root.innerHTML=`<div class="overlay"><div class="modal zshm" style="max-width:820px;text-align:right">
     <button class="zchip" style="float:left" onclick="S.zsh=null;closeModal()">✕</button>
     <h3 style="margin:0 0 2px">${T?'🏷 כותרת לזאפ':'➕ מוצרי צל לזאפ'}</h3><div class="muted" style="margin-bottom:10px">${escW(D.name)}</div>
     <p style="margin:0 0 10px;font-size:13.5px">${T?'למוצר הזה יש תצורה אחת, ולכן אין צורך במוצר צל. בחר את הדגם בזאפ והכותרת שלו תישלח בפיד. השם באתר לא משתנה.'
       :'סמן כל תצורה שצריכה להופיע בזאפ ובחר לה דגם. לכל אחת ייווצר מוצר נפרד בפיד, במחיר שלה, והמוצר הראשי יוסתר מזאפ. תצורה שלא תסומן לא תופיע בזאפ.'}</p>
-    ${orph}<div>${rows}</div><div class="zshfoot"><span id="zshmsg"></span><button class="btn" id="zshgo" onclick="zshApply()"></button></div></div></div>`;
+    ${(D.blocked||[]).length?`<div class="zpend"><b>הקטגוריה חסומה בזאפ:</b> ${escW(D.blocked.join(', '))}. המוצר לא יופיע בזאפ עד שפותחים אותה בהגדרות Cetu Zap באתר.</div>`:''}${orph}<div>${rows}</div><div class="zshfoot"><span id="zshmsg"></span><button class="btn" id="zshgo" onclick="zshApply()"></button></div></div></div>`;
   const nb=root.querySelector('.zshm'); if(nb) nb.scrollTop=top;
   if(fid){ const e=document.getElementById(fid); if(e){ e.focus(); try{ e.setSelectionRange(pos,pos); }catch(_){} } }
   zshFoot();
+}
+// מה שזאפ מציג בשורה שלנו. מגיע משורת "אחריות" בעמוד המוצר, וניתן לתיקון לפני שליחה
+function zshFeed(g,i){
+  const f=g.feed; if(!f||!g.on) return '';
+  const o=(v,t)=>`<option value="${v}" ${f.kind===v?'selected':''}>${t}</option>`, miss=[+f.months?'':'משך אחריות',f.by?'':'נותן אחריות',f.kind?'':'סוג יבוא'].filter(Boolean);
+  return `<div class="zshd"><label>סוג יבוא<select id="zshfkind${i}" onchange="zshSave();zshRender()">${o('','לא צוין')}${o('רשמי','יבואן רשמי')}${o('מקביל','יבואן מקביל')}</select></label>
+    <label>אחריות (חודשים)<input id="zshfmonths${i}" type="number" min="0" max="120" value="${+f.months||''}" onchange="zshSave();zshRender()"></label>
+    <label>נותן האחריות<input id="zshfby${i}" value="${escW(f.by||'')}" placeholder="למשל המילטון" onchange="zshSave();zshRender()"></label>
+    <label>אספקה (ימי עסקים)<input id="zshfdays${i}" type="number" min="1" max="60" value="${+f.days||6}" onchange="zshSave();zshRender()"></label>
+    <small>משלוח חינם נשלח תמיד. ${f.line?'בעמוד המוצר כתוב: '+escW(f.line.slice(0,90)):'בעמוד המוצר לא כתובה אחריות'}${miss.length?`<br><b style="color:#b45309">יופיע בזאפ כ"לא צוין": ${miss.join(', ')}</b>`:''}</small></div>`;
 }
 function zshLive(){ zshSave(); zshFoot(); }
 function zshFoot(){
@@ -5166,7 +5179,7 @@ async function zshApply(){
     S.zsh=null; closeModal(); toast('הכותרת נשמרה — זאפ מתעדכן תוך 6–24 שעות',true); return;
   }
   if(zshIssues(D).length) return;
-  const items=D.groups.filter(g=>g.on).map(g=>({vid:g.vid,title:g.title.trim(),modelid:g.mid,shadow_id:g.shadow?g.shadow.id:0}));
+  const items=D.groups.filter(g=>g.on).map(g=>({vid:g.vid,title:g.title.trim(),modelid:g.mid,shadow_id:g.shadow?g.shadow.id:0,feed:g.feed}));
   if(!items.length) return;
   showLoading('יוצר מוצרי צל…'); let j;
   try{ j=await api('/api/admin/zap/shadow-apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:D.id,items})},240000); }
@@ -5180,6 +5193,7 @@ async function zshApply(){
     ${j.done.map(d=>`<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>${d.updated?'תוקן':'נוצר'} · ${escW(d.label)}</b> · ₪${Math.round(d.price).toLocaleString('en-US')} · #${d.id}<br><small>${escW(d.title)}</small></div>`).join('')}
     ${(j.failed||[]).map(f=>`<div style="padding:7px 0;color:#b91c1c"><b>נכשל · ${escW(f.label)}</b><br><small>${escW(f.error)}</small></div>`).join('')}
     ${j.parent_hidden===false?'<p style="color:#b91c1c"><b>המוצר הראשי לא הוסתר מזאפ</b> — הסתר אותו ידנית, אחרת יופיע פעמיים.</p>':''}
+    ${(j.blocked||[]).length?`<p style="color:#b91c1c"><b>הקטגוריה חסומה בזאפ</b> (${escW(j.blocked.join(', '))}) — המוצר לא יופיע שם עד שפותחים אותה.</p>`:''}
     <p class="muted" style="font-size:13px">זאפ מתעדכן תוך 6–24 שעות.${made?' עד אז המוצרים החדשים נמצאים בלשונית "⏳ בתהליך".':''}</p>
     <button class="btn" onclick="closeModal();${hub&&made?"zapHubGo('pending')":''}">${hub&&made?'הצג בתהליך':'סגור'}</button></div></div>`;
   if(hub) zapHubLoad(false); else loadZap(false);
