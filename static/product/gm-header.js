@@ -294,8 +294,10 @@ if (!window.toggleNav) { window.toggleNav = function () {
        ובוורדפרס הכלל היה 500+ — לקוח ב-499 ראה 'משלוח חינם' ושילם 29.
        אסי הוריד את הכלל ב-WooCommerce ל-499, וכאן מיושר אליו. */
     var sub=(+c.totals.total_items)/Math.pow(10,minor), TH=499, ship=document.getElementById('cartShip');
+    /* הגיע מזאפ = משלוח חינם בכל סכום (אסי, 22/12/2026). השרת קובע (extensions.gm), לא אנחנו */
+    var gmx=(c.extensions&&c.extensions.gm)||null, zapFree=!!(gmx&&+gmx.threshold<1&&gmx.qualifies);
     if(ship){
-      if(sub>=TH) ship.innerHTML='<b>קיבלת משלוח חינם!</b><div class="bar"><div class="fill" style="width:100%"></div></div>';
+      if(zapFree||sub>=TH) ship.innerHTML='<b>קיבלת משלוח חינם!</b><div class="bar"><div class="fill" style="width:100%"></div></div>';
       else ship.innerHTML='עוד <b>‏₪'+(TH-sub).toLocaleString('en-US')+'</b> ותיהנו ממשלוח חינם<div class="bar"><div class="fill" style="width:'+Math.min(100,Math.round(sub/TH*100))+'%"></div></div>';
     }
     gmBpCartLine(sub);

@@ -972,6 +972,18 @@
       }
     });
   }
+  /* הגיע מזאפ = משלוח חינם בכל סכום (אסי, 22/12/2026). בקופה מכריע השרת: סניפט "משלוח חינם מזאפ",
+     שקורא את אותן שתי עוגיות. sa.zap.co.il הוא פאנל הסוחר שלנו ולא נחשב. */
+  function gmFromZap() {
+    var h = '';
+    try { h = new URL(document.referrer).hostname; } catch (e) {}
+    var ref = /^(www\.|m\.)?zap\.co\.il$/i.test(h), ck = document.cookie || '';
+    try { ck = decodeURIComponent(ck); } catch (e) {}
+    var on = ref || /(^|; )gm_from_zap=1/.test(ck) || /sbjs_current=[^;]*src=(www\.|m\.)?zap\.co\.il/i.test(ck);
+    if (ref) document.cookie = 'gm_from_zap=1; max-age=604800; path=/; secure; samesite=lax';
+    return on;
+  }
+  gmFromZap();
   function buildTrust(warranty) {
     ensureFourTrust();
     var price = 0;
@@ -985,7 +997,7 @@
        ⚠️ הרף 499 — מיושר ל-fs_method_rules ב-WooCommerce (הורד מ-500 ב-21/10/2026). */
     var NO_FREE = { 'heavy-products': 1 };
     var scls = ($('.gm-pdp-wrap').attr('data-shipclass') || '').trim();
-    var free = price >= 499 && !NO_FREE[scls];
+    var free = (price >= 499 || gmFromZap()) && !NO_FREE[scls];
     var cubes = [
       { t: free ? 'משלוח חינם' : 'משלוח רגיל',
         s: NO_FREE[scls] ? 'נשלח ישירות מהמחסן · עלות בקופה'
