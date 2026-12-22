@@ -3428,8 +3428,20 @@ def chat_edit_ep(mid: int, body: ChatEditIn):
 def chat_del(mid: int):
     u = _chat_user()
     # בעלים מוחקים גם הודעות של סוכנים (פאבל / Claude) — אין להן "כותב" שיכול למחוק (21/10)
-    if not db.chat_delete(mid, u["id"], agent_too=u["role"] == "owner"):
+    ok = db.chat_delete(mid, u["id"], agent_too=u["role"] == "owner")
+    if not ok and u["role"] == "owner":   # הודעות Claude נכתבות בשם משתמש-הבוט (22/12)
+        ok = db.chat_delete(mid, _claude_uid())
+    if not ok:
         raise HTTPException(403, "אפשר למחוק רק הודעה שלך")
+    return {"ok": True}
+
+
+@app.post("/api/admin/chat/claude-delete/{mid}")
+def admin_claude_delete(mid: int, x_admin_key: Optional[str] = Header(None)):
+    """מחיקה רכה של הודעה של Claude בלבד (כפילות / שגיאה שפורסמה בטעות)."""
+    _require_admin(x_admin_key)
+    if not db.chat_delete(mid, _claude_uid()):
+        raise HTTPException(404, "לא נמצאה הודעה של Claude")
     return {"ok": True}
 
 
