@@ -48,6 +48,7 @@ logging.basicConfig(level=logging.INFO,
 log = logging.getLogger("uri_bridge")
 
 import requests  # noqa: E402
+import ella_kb  # noqa: E402
 
 H = {"X-Bridge-Key": KEY}
 
@@ -106,29 +107,37 @@ def fetch_context(phone: str) -> str:
         return ""
 
 
-_PB_CACHE = {"at": 0.0, "text": ""}
+_PB_CACHE = {"at": 0.0, "rows": []}
 
 
-def fetch_playbook() -> str:
+def fetch_playbook() -> list:
     """פלייבוק שירותי חי — לקחים שאסי/העבודה צוברים (דביט 3000₪, eSIM וכו').
     מוזרק לשני המסלולים (בוט + פאנל). מטמון 5 דק' — לא מוסיף קריאה לכל הודעה."""
     import time as _t
     if _t.time() - _PB_CACHE["at"] < 300:
-        return _PB_CACHE["text"]
+        return _PB_CACHE["rows"]
     try:
         r = requests.get(f"{BASE}/api/uri-bridge/playbook", headers=H, timeout=15)
         if r.ok:
-            _PB_CACHE["text"] = (r.json().get("text") or "").strip()
+            j = r.json()
+            _PB_CACHE["rows"] = j.get("rows") or [   # שרת ישן מחזיר רק טקסט
+                {"lesson": ln[2:], "by": ""} for ln in (j.get("text") or "").splitlines()
+                if ln.startswith("- ")]
             _PB_CACHE["at"] = _t.time()
     except Exception as e:  # noqa: BLE001
         log.warning("playbook fetch failed: %s", e)
-    return _PB_CACHE["text"]
+    return _PB_CACHE["rows"]
 
 
-def _playbook_section() -> str:
-    pb = fetch_playbook()
+def _playbook_section(question: str, thread: str = "", kb_max: int = ella_kb.MAX_CHARS) -> str:
+    """⛔ רק הלקחים שרלוונטיים לשאלה, בתקרה קבועה — כל הפלייבוק (250K תווים) הפיל את אלה
+    ב-"Prompt is too long" בכל שאלה שדרשה כלי (23/12/2026)."""
+    rows = fetch_playbook()
+    sel = ella_kb.select(rows, question, thread, kb_max)
+    pb = ella_kb.text(sel)
     if not pb:
         return ""
+    log.info("playbook: %d/%d lessons, %d chars", len(sel), len(rows), len(pb))
     return ("\n## 💡 לקחים שירותיים מצטברים (פלייבוק חי — הנחיות עדכניות מאסי, "
             "עדיפות גבוהה):\n" + pb + "\n")
 
@@ -156,12 +165,12 @@ def _facts_block() -> str:
             f"⚠️ לעולם אל תגידי 'אין לי את המספר/הכתובת' — הכל כאן למעלה.\n")
 
 
-def build_prompt(phone: str, question: str) -> str:
+def build_prompt(phone: str, question: str, kb_max: int = ella_kb.MAX_CHARS) -> str:
     thread = fetch_thread_native(phone, limit=20)   # native (GreenOS) — לא ConnectOp
     ctx = fetch_context(phone)
     return f"""את אלה — סוכנת שירות הלקוחות של Green Mobile, בדיוק כמו בסשנים הרגילים שלך.
 אסי פנה אליך מתוך מערכת GreenOS לגבי שיחת וואטסאפ עם לקוח.
-{_playbook_section()}
+{_playbook_section(question, thread, kb_max)}
 
 ## חובה לפני שאתה עונה — טען את ההקשר שלך:
 1. קרא את URI_BRAIN.md (כללי הברזל, סגנון, משלוחים, מחיר מבצע).
@@ -241,7 +250,7 @@ def build_followup_prompt(phone: str, question: str) -> str:
 {thread}
 
 הבקשה: {question}
-
+{_playbook_section(question, "", ella_kb.FOLLOWUP_CHARS)}
 אותם כללים (כולל: תזכורות דרך ה-API של Stock Watcher; אסור לשלוח ללקוח; מחיר אתר;
 תשובת-מוצר חייבת קישור לעמוד/לוריאציה — permalink מלא אמיתי, בלי להמציא/לקצר alias gm-; השרת מקצר עברי לבד).
 💬 אם אסי מתקן/מתלונן עליך (משוב, לא שאלה על הלקוח): עניין פלייבוק → סיימי בשורת
@@ -303,7 +312,7 @@ def build_panel_op_prompt(phone: str, question: str) -> str:
 שורה אחת לאסי מה נקבע ולמתי. בלי סיכומים, בלי [DRAFT]."""
 
 
-def build_bot_prompt(phone: str, question: str) -> str:
+def build_bot_prompt(phone: str, question: str, kb_max: int = ella_kb.MAX_CHARS) -> str:
     """משימת בוט (source='bot') — התשובה נשלחת **ישירות ללקוח** אוטומטית. מהירות
     קריטית: בלי קריאת קבצי פרויקט, בלי בדיקות מלאי כבדות. הכללים החיוניים מוזרקים
     כאן, ומוצרים מועמדים כבר צורפו לשאלה — כך שברוב המקרים אין צורך אפילו בקריאת WC."""
@@ -312,7 +321,7 @@ def build_bot_prompt(phone: str, question: str) -> str:
     return f"""את אלה, שירות הלקוחות של Green Mobile. את עונה **ישירות ללקוח** בוואטסאפ —
 הטקסט שתחזיר נשלח אליו כמו-שהוא, מיד. ענה **קצר וענייני**, ו**תמיד** תחבר את התשובה
 למוצרים אמיתיים עם מחיר וקישור.
-{_playbook_section()}
+{_playbook_section(question, thread, kb_max)}
 
 ## מה אתה כבר יודע על הלקוח הזה (היכרות והמשכיות — השתמש בזה כשרלוונטי):
 {ctx if ctx else "אין מידע קודם — לקוח חדש או בלי הזמנות/הערות."}
@@ -585,7 +594,7 @@ def build_learn_prompt(phone: str) -> str:
     """משימת למידה פנימית: אסי ענה ידנית בשיחה — אלה מסיקה לקח כללי או שואלת אותו.
     הפלט לא נשלח ללקוח לעולם — נקלט ב-learn-result וממתין לאישור אסי."""
     thread = fetch_thread_native(phone, limit=30)
-    pb = fetch_playbook()
+    pb = ella_kb.text(ella_kb.select(fetch_playbook(), thread, "", ella_kb.LEARN_CHARS))
     return f"""את אלה — סוכנת שירות הלקוחות של Green Mobile. זו משימת **למידה פנימית** (לא ללקוח!).
 אסי (נציג אנושי) ענה בשיחה הזו. קראי אותה והביני מה **את** לא ידעת ועכשיו את יודעת.
 
@@ -655,6 +664,8 @@ def process(job: dict):
         ok, text, _sid = run_claude(bp, fast=True, timeout_s=180)
         if not ok:
             log.warning("bot job #%s failed (%s) — retrying once", jid, (text or "")[:200])
+            if ella_kb.too_long(text):   # אותו פרומפט ייכשל שוב — מקצרים
+                bp = build_bot_prompt(phone, job["question"], ella_kb.SAFE_CHARS)
             time.sleep(3)
             ok, text, _sid = run_claude(bp, fast=True, timeout_s=180)
         if not ok:
@@ -722,6 +733,11 @@ def process(job: dict):
         log.info("job #%s resume failed — fresh session", jid)
         _sessions.pop(phone, None)
         ok, text, new_sid = run_claude(build_prompt(phone, job["question"]))
+    if not ok and ella_kb.too_long(text):
+        log.info("job #%s prompt too long — retry with a short playbook", jid)
+        sid = None
+        prompt = build_prompt(phone, job["question"], ella_kb.SAFE_CHARS)
+        ok, text, new_sid = run_claude(prompt)
     # עומס רגעי בצד Anthropic (529/overloaded) — ננסה שוב עד פעמיים
     for attempt in (1, 2):
         if ok or not any(s in text for s in ("Overloaded", "overloaded", "529", "rate limit")):

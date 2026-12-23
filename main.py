@@ -11771,7 +11771,9 @@ def bridge_playbook(x_bridge_key: Optional[str] = Header(None)):
     _require_bridge(x_bridge_key)
     rows = db.kb_list()
     text = "\n".join(f"- {r.get('lesson')}" for r in rows if (r.get("lesson") or "").strip())
-    return {"text": text, "count": len(rows)}
+    # rows: הגשר בוחר מתוכם לפי השאלה (ella_kb) — ⛔ לא לשלוח את כולם בכל הודעה (23/12/2026)
+    return {"text": text, "count": len(rows),
+            "rows": [{"lesson": r.get("lesson"), "by": r.get("created_by")} for r in rows]}
 
 
 @app.get("/api/admin/ella/lessons")
@@ -12013,7 +12015,7 @@ def _ella_consolidate_job():
             msg.append(f"• {int(r*100)}% · #{a} מול #{b}\n   {ta[:90]}\n   {tb[:90]}")
     if total > _ELLA_KB_WARN_CHARS:
         msg.append(f"\n⚠️ <b>הפלייבוק גדול</b> — {len(items)} לקחים, {total:,} תווים. "
-                   f"הוא נכנס לכל הודעה לכל לקוח. שווה מעבר ידני על הישנים.")
+                   f"לכל שאלה נבחרים רק הרלוונטיים. שווה מעבר ידני על הישנים.")
     if msg:
         try:
             _tg_admin("\n".join(msg)[:3500])
