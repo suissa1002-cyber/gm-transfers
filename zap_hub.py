@@ -356,7 +356,7 @@ def verdict(r: dict) -> tuple:
     if r.get("needs_shadow"):
         return "shadow", f"{len(r.get('caps') or [])} נפחים תחת כותרת אחת"
     if on_zap and r["zap_state"] == "nomodel" and not r["is_shadow"]:
-        return "title", "זאפ לא מצא דגם — כותרת לזאפ / מרשם"
+        return "title", "לא משויך לדגם בזאפ"
     if not on_zap and sellable and not r["is_shadow"]:
         if r["zap_hidden"]:
             return "show", "מוסתר אצלנו — להחזיר?"
@@ -588,6 +588,11 @@ def job():
                                               ensure_ascii=False))
         return
     db.sales_state_set(K_PROG, "")
+    try:   # אחרי שהמסך כבר מעודכן — חיפוש הדגמים איטי בכוונה (זאפ) ולא מעכב אף אחד
+        import zap_link
+        zap_link.refresh(latest().get("rows") or [])
+    except Exception:  # noqa: BLE001
+        logger.exception("zap_link refresh failed")
 
 
 def record_vis(pids, hidden: bool, by: str = "", at: str = ""):
@@ -683,6 +688,12 @@ def overlay(snap: dict) -> dict:
         r["zap_hidden"] = bool(a["hidden"])
         pending = bool(r.get("on_zap")) if a["hidden"] else not r.get("on_zap")
         r["vis_act"] = {**a, "pending": pending}
+    try:   # לא משויך ≠ אין דגם: מה שמצא החיפוש בזאפ (zap_link)
+        import zap_link
+        import zap_price
+        zap_link.attach(snap["rows"], zap_link.load(), zap_price.acts() or {})
+    except Exception as e:  # noqa: BLE001
+        logger.warning("zap_hub links: %s", e)
     return snap
 
 

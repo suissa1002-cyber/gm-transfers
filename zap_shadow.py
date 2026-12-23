@@ -336,7 +336,9 @@ def model_fits(query: str, title: str) -> bool:
         near = [a + b for a, b in zip(q, q[1:])]
         if any(w in n and n in glued_t and n in ts for n in near[max(0, i - 1):i + 1]):
             continue
-        if any(x.startswith(w) or x.endswith(w) for x in ts if len(w) > 1 and x[:len(w)] + x[len(w):] in "".join(q)):
+        # ⚠️ בלי יחידות: "12" של RedMagic 12 Pro נמצא ב-"12gb" וזוהה כ-RedMagic 11S Pro (23/12)
+        if any(x.startswith(w) or x.endswith(w) for x in ts if len(w) > 1 and not re.fullmatch(r"\d+(?:gb|tb|mm)", x)
+               and x in "".join(q)):
             continue
         return False
     joined_q = "".join(q)

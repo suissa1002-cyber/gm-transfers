@@ -4408,15 +4408,17 @@ const ZH_WORTH=[
      r=>r.verdict==='burn'||r.verdict==='hide_oos'],
   ['win','✅ משתלם','#16a34a','נמכר דרך זאפ בתקופה. להשאיר.',
      r=>((r.fam||{}).zap||r.zap_win||0)>0],
-  ['fix','🛠 צריך תיקון','#ca8a04','לא משויך לדגם בזאפ או כמה נפחים תחת כותרת אחת — לכן כמעט לא מקבל קליקים. צור מוצר צל / תקן כותרת.',
-     r=>r.verdict==='shadow'||r.verdict==='title'],
+  ['fix','🛠 צריך תיקון','#ca8a04','המוצר בזאפ אבל לא מופיע בדף ההשוואה של הדגם — לכן מפסיד קליקים ומכירות. ״הדגם קיים״ = שלח כותרת מדויקת / צור מוצר צל. ״לא נמצא דגם״ = כנראה אין מה לתקן.',
+     r=>r.verdict==='shadow'||r.verdict==='title'||zapHubUnlinked(r)],
   ['unclear','🤔 לא מוכח','#6b7280','יש קליקים, אף הזמנה לא סומנה כמזאפ — אבל המוצר נמכר באתר/בקופה, אולי מלקוחות זאפ. לשקול.',
      r=>r.verdict==='unproven'],
   ['few','💧 מעט קליקים, בלי מכירה','#2563eb','פחות מ-20 קליקים ועוד אין מכירה מזאפ. עלות נמוכה — לעקוב.',
      r=>(r.clicks||0)>0],
   ['quiet','💤 בלי קליקים','#9ca3af','בזאפ אבל אף אחד לא לחץ — לא עולה כסף.',
      r=>true]];
-function zapHubWorth(r){ for(const w of ZH_WORTH) if(w[4](r)) return w; return ZH_WORTH[ZH_WORTH.length-1]; }
+// הדגם קיים בזאפ ואנחנו לא עליו — זה קודם לכל קבוצה אחרת, גם אם יש קליקים/מכירות (אסי, 23/12)
+function zapHubUnlinked(r){ return !!(r.link&&r.link.state==='exists'&&!r.is_shadow&&r.verdict!=='hide_oos'); }
+function zapHubWorth(r){ if(zapHubUnlinked(r)) return ZH_WORTH.find(w=>w[0]==='fix'); for(const w of ZH_WORTH) if(w[4](r)) return w; return ZH_WORTH[ZH_WORTH.length-1]; }
 function zapHubPend(r){ return !!(r.vis_act&&r.vis_act.pending); }
 function zapHubScope(r,sc){
   if(sc==='pending') return zapHubPend(r);
@@ -4448,7 +4450,8 @@ function renderZapHub(){
   const useW=Z.hscope==='on';
   let rows=inScope.filter(r=>!useW||!Z.hw||zapHubWorth(r)[0]===Z.hw);
   const wi=r=>ZH_WORTH.findIndex(w=>w[0]===zapHubWorth(r)[0]);
-  const key={prio:r=>(useW?wi(r)*1e7:zapHubVerdict(r).prio*1e7)-(r.clicks||0)*100-(r.pos_stock||0),
+  const lkw=r=>useW&&r.link&&r.link.state==='none'?5e6:0;
+  const key={prio:r=>lkw(r)+(useW?wi(r)*1e7:zapHubVerdict(r).prio*1e7)-(r.clicks||0)*100-(r.pos_stock||0),
              clicks:r=>-(r.clicks||0), sales:r=>-(((r.fam||{}).zap)||r.zap_90||0), stock:r=>-(r.pos_stock||0)}[Z.hs]||(r=>0);
   rows.sort((a,b)=>key(a)-key(b));
   Z.hlast=rows.map(r=>r.id);
@@ -4501,6 +4504,10 @@ function zapHubRow(r){
   const w=r.on_zap&&!r.zap_hidden?zapHubWorth(r):null;
   const zs={model:['משויך לדגם','p-ok'],nomodel:['לא משויך לדגם','p-warn'],nopage:['קטגוריה בלי השוואה','p-off'],
             feed:['בפיד, עוד לא בזאפ','p-off'],none:['לא בזאפ','p-off']}[r.zap_state]||['—','p-off'];
+  const lk=r.link, lkx=lk&&lk.state==='exists';
+  if(lkx){ zs[0]=lk.sent?(lk.late?'נשלחה כותרת, אין שיוך':'כותרת נשלחה, ממתין'):'הדגם קיים, לא שויכנו'; }
+  else if(lk&&lk.state==='none'){ zs[0]='לא נמצא דגם בזאפ'; zs[1]='p-off'; }
+  const lkH=lkx?`<small style="display:block;max-width:230px"><a href="https://www.zap.co.il/model.aspx?modelid=${Number(lk.modelid)}" target="_blank" rel="noopener">${lk.n>1?`${Number(lk.n)} דגמים מתאימים, למשל: `:''}${escW((lk.title||'').slice(0,70))}</a>${lk.rank?`<br>היינו במקום ${lk.rank} מתוך ${lk.sellers+1} · הזול ${ils(lk.low)}`:''}</small>`:'';
   const site=r.site_stock==='outofstock'?'<span class="zpill p-bad">אזל באתר</span>'
             :r.site_stock==='onbackorder'?'<span class="zpill p-warn">הזמנה מוקדמת</span>':'';
   const kind=r.is_shadow?`<span class="zkind zkind-sh">צל${r.parent_id?' של #'+r.parent_id:''}</span>`
@@ -4526,7 +4533,7 @@ function zapHubRow(r){
       <small>${escW((r.cats||[])[0]||'')} · #${r.id}${r.price?' · '+ils(r.price):''}${hid&&!va?' · <span style="color:var(--red-ink)">מוסתר מזאפ</span>':''}</small>${vaBadge}
       ${r.zap_name&&r.zap_state==='model'?`<small class="zalt">בזאפ: ${escW(r.zap_name.slice(0,70))}</small>`:''}</td>
     <td class="znum" title="${escW((r.sku_stock||[]).map(x=>(x.label||x.sku)+': '+x.stock).join('\n'))}"><span class="zstock">${r.pos_stock||0}</span><i>בקופה</i>${r.skus?'':'<small style="display:block;color:var(--red-ink)">אין מק״ט</small>'}${site?`<div>${site}</div>`:''}</td>
-    <td><span class="zpill ${zs[1]}">${zs[0]}</span>${pos}</td>
+    <td><span class="zpill ${zs[1]}">${zs[0]}</span>${lkH||pos}</td>
     <td class="znum"><b>${r.clicks||0}</b>${cost}</td>
     <td class="znum"><b style="color:${f.zap?'var(--brand)':'inherit'}">${f.zap||0}</b> · ${f.site||0} · ${f.pos||0}
       ${r.zap_rev_90?`<small style="display:block">מזאפ 90 י׳: ${ils(r.zap_rev_90)}</small>`:''}</td>
