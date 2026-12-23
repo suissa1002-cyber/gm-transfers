@@ -177,6 +177,15 @@ def group_variations(vs: list, stock: dict | None = None) -> list:
     return out
 
 
+def deep_url(url: str, vid) -> str:
+    """קישור הווריאציה + gmv=<מזהה>. ⚠️ WooCommerce מוחק מהכתובת ערכים בעברית ("כסופה"), ואז הדף בחר
+    את האפשרות הראשונה — גם אם אזלה או יקרה יותר (Watch SE 40mm, 23/12). gm-product.js בוחר לפי gmv."""
+    url = re.sub(r"[?&]gmv=\d+", "", url or "")
+    if not url or not vid:
+        return url
+    return f"{url}{'&' if '?' in url else '?'}gmv={int(vid)}"
+
+
 def match_shadow(group_attrs: dict, shadow_url: str) -> bool:
     """צל שייך לתצורה כשכל המאפיינים שאינם צבע זהים. צל בלי אף מאפיין משותף — לא משויך."""
     sa = url_attrs(shadow_url)
@@ -449,7 +458,7 @@ def apply(pid: int, items: list, by: str = "") -> dict:
         smeta = _metas([sid for _, _, sid, _, f in plan if sid and f])
         for g, title, sid, mid, feed in plan:
             rep = g["rep"]
-            body = {"name": title, "external_url": rep["url"], "regular_price": f"{rep['price']:g}",
+            body = {"name": title, "external_url": deep_url(rep["url"], rep["id"]), "regular_price": f"{rep['price']:g}",
                     "sale_price": "", "stock_status": "instock" if g["instock"] else "outofstock"}
             try:
                 if sid:

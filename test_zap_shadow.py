@@ -45,11 +45,11 @@ for it in ([{"vid": 1, "title": "GT 7 00512gb"}], [{"vid": 1, "title": "GT 7 Non
 assert not calls, "נכתב משהו למרות שגיאה"
 st[zap_hub.K_SNAP] = json.dumps({"at": "2026-12-22T00:00:00", "rows": [{"id": 50, "name": "GT 7", "on_zap": True, "zap_hidden": False, "shadows": [], "site_stock": "instock"}]})
 r = ap({"vid": 3, "title": T41, "shadow_id": 77})
-assert r["ok"] and [c[0] for c in calls] == ["PUT", "POST"] and calls[0][2]["external_url"] == VS[2]["permalink"], calls   # POST = ניקוי מטמון
+assert r["ok"] and [c[0] for c in calls] == ["PUT", "POST"] and calls[0][2]["external_url"] == z.deep_url(VS[2]["permalink"], VS[2]["id"]), calls   # POST = ניקוי מטמון
 calls.clear()
 r = ap({"vid": 1, "title": T46})
 new = calls[0][2]
-assert r["ok"] and new["external_url"] == VS[0]["permalink"] and new["regular_price"] == "1639" and new["catalog_visibility"] == "hidden"
+assert r["ok"] and new["external_url"] == z.deep_url(VS[0]["permalink"], VS[0]["id"]) and new["regular_price"] == "1639" and new["catalog_visibility"] == "hidden"
 assert ("HIDE", 50, True) in calls
 rows = {x["id"]: x for x in zap_hub.latest()["rows"]}
 sid = r["done"][0]["id"]
@@ -102,3 +102,8 @@ assert not F(A, "טאבלט Samsung Galaxy Tab A11 Plus 11 SM-X236 128GB 8GB RAM
 assert z.name_caps("טאבלט Xiaomi Redmi Pad 2 9.7״ 128GB 4GB RAM") == "128GB 4GB RAM" and z.name_caps("סמארטפון Infinix Note 50S 5G 8GB 256GB") == "256GB 8GB RAM"
 assert z.name_caps("Xiaomi 256GB / 512GB") == "" and z.name_caps("Pixel 11 Pro") == ""
 print("✅ RAM בשוויון מלא, נפח מתוך השם")
+
+U = "https://x/p/?attribute_pa_color=silver&attribute_pa_s=%25d7%2590"
+assert z.deep_url(U, 5) == U + "&gmv=5" and z.deep_url(U + "&gmv=5", 7) == U + "&gmv=7" and z.deep_url("https://x/p/", 5) == "https://x/p/?gmv=5"
+assert z.url_attrs(z.deep_url(U, 5)) == z.url_attrs(U) and z.match_shadow({"pa_s": "א"}, z.deep_url(U, 5))
+print("✅ קישור עם מזהה וריאציה")
