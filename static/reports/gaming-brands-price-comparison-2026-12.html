@@ -3,972 +3,232 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>סקירת מחירים: Corsair / Razer / Turtle Beach / SCUF — דצמבר 2026</title>
+<title>סקירת מבצעים - Corsair / Razer / Turtle Beach / SCUF | דצמבר 2026</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #1a1a2e; line-height: 1.6; padding: 20px; }
-  .container { max-width: 1400px; margin: 0 auto; }
-  h1 { text-align: center; color: #0d1b2a; margin-bottom: 8px; font-size: 1.8em; }
-  .subtitle { text-align: center; color: #666; margin-bottom: 30px; font-size: 0.95em; }
-  .summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
-  .summary-card { background: #fff; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-  .summary-card .number { font-size: 2.2em; font-weight: 700; color: #16a34a; }
-  .summary-card .label { font-size: 0.85em; color: #666; margin-top: 4px; }
-  .brand-section { background: #fff; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-  .brand-header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 2px solid #e5e7eb; }
-  .brand-logo { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; font-size: 1.1em; }
-  .brand-corsair { background: #f4d03f; color: #1a1a2e !important; }
-  .brand-razer { background: #44d62c; }
-  .brand-turtle { background: #00bcd4; }
-  .brand-scuf { background: #9c27b0; }
-  .brand-header h2 { font-size: 1.4em; color: #1a1a2e; }
-  .brand-header .count { background: #e8f5e9; color: #2e7d32; padding: 2px 10px; border-radius: 20px; font-size: 0.8em; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.88em; }
-  th { background: #f8fafc; color: #475569; font-weight: 600; text-align: right; padding: 10px 12px; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
-  td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-  tr:hover { background: #f8fafc; }
-  .product-name { font-weight: 500; max-width: 280px; }
-  .price { font-weight: 700; white-space: nowrap; }
-  .price-green { color: #16a34a; }
-  .price-red { color: #dc2626; }
-  .price-orange { color: #ea580c; }
-  .price-neutral { color: #475569; }
-  .original-price { text-decoration: line-through; color: #94a3b8; font-size: 0.85em; }
-  .sale-badge { display: inline-block; background: #fef2f2; color: #dc2626; padding: 1px 8px; border-radius: 10px; font-size: 0.78em; font-weight: 600; }
-  .cheaper-badge { display: inline-block; background: #dcfce7; color: #16a34a; padding: 1px 8px; border-radius: 10px; font-size: 0.78em; font-weight: 600; }
-  .expensive-badge { display: inline-block; background: #fef2f2; color: #dc2626; padding: 1px 8px; border-radius: 10px; font-size: 0.78em; font-weight: 600; }
-  .na { color: #cbd5e1; font-style: italic; }
-  .alert-row { background: #fff7ed !important; }
-  .alert-row td { border-bottom-color: #fed7aa; }
-  .danger-row { background: #fef2f2 !important; }
-  .danger-row td { border-bottom-color: #fecaca; }
-  .section-note { background: #eff6ff; border-right: 4px solid #3b82f6; padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 16px; font-size: 0.9em; color: #1e40af; }
-  .footer { text-align: center; padding: 20px; color: #94a3b8; font-size: 0.82em; }
-  .legend { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; font-size: 0.85em; }
-  .legend span { display: flex; align-items: center; gap: 6px; }
-  .legend .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-  .dot-green { background: #16a34a; }
-  .dot-red { background: #dc2626; }
-  .dot-orange { background: #ea580c; }
-  .dot-gray { background: #94a3b8; }
-  a { color: #2563eb; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  @media (max-width: 768px) { table { font-size: 0.8em; } td, th { padding: 6px 8px; } .product-name { max-width: 160px; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; direction: rtl; }
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+h1 { text-align: center; color: #1a1a1a; margin: 30px 0 10px; font-size: 28px; }
+.subtitle { text-align: center; color: #666; margin-bottom: 30px; font-size: 14px; }
+.summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+.card { background: white; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.card .number { font-size: 36px; font-weight: 700; }
+.card .label { color: #666; font-size: 13px; margin-top: 5px; }
+.card.red .number { color: #e53e3e; }
+.card.green .number { color: #38a169; }
+.card.blue .number { color: #3182ce; }
+.card.orange .number { color: #dd6b20; }
+.section { background: white; border-radius: 12px; padding: 25px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.section h2 { color: #1a1a1a; margin-bottom: 15px; font-size: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+.section h3 { color: #555; margin: 15px 0 10px; font-size: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: #f8f9fa; padding: 10px 8px; text-align: right; font-weight: 600; color: #555; border-bottom: 2px solid #dee2e6; white-space: nowrap; }
+td { padding: 8px; border-bottom: 1px solid #eee; vertical-align: middle; }
+tr:hover { background: #f8f9fa; }
+.price { font-weight: 600; white-space: nowrap; }
+.diff-neg { color: #e53e3e; font-weight: 700; }
+.diff-pos { color: #38a169; font-weight: 700; }
+.diff-warn { background: #fff5f5; }
+.diff-severe { background: #fed7d7; }
+.brand-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; color: white; }
+.brand-corsair { background: #f0c040; color: #333; }
+.brand-razer { background: #44d62c; color: #fff; }
+.brand-turtle { background: #00a3e0; }
+.brand-scuf { background: #ff6b35; }
+.note { background: #fffbeb; border: 1px solid #f6e05e; border-radius: 8px; padding: 15px; margin: 15px 0; font-size: 13px; }
+.note strong { color: #975a16; }
+.ksp-note { background: #fff5f5; border: 1px solid #feb2b2; }
+.ksp-note strong { color: #c53030; }
+a { color: #3182ce; text-decoration: none; }
+a:hover { text-decoration: underline; }
+.pct { font-size: 11px; color: #999; }
+.footer { text-align: center; color: #999; font-size: 12px; margin: 30px 0; }
+@media (max-width: 768px) {
+  table { font-size: 11px; }
+  td, th { padding: 5px 3px; }
+  .container { padding: 10px; }
+}
 </style>
 </head>
 <body>
 <div class="container">
-
-<h1>סקירת מחירים: מותגי גיימינג מול מתחרים</h1>
-<p class="subtitle">Corsair &bull; Razer &bull; Turtle Beach &bull; SCUF — מחסני חשמל (payngo.co.il) ו-KSP &bull; 23 בדצמבר 2026</p>
+<h1>סקירת מבצעים ומחירים מתחרים</h1>
+<p class="subtitle">Corsair &bull; Razer &bull; Turtle Beach &bull; SCUF &mdash; מול מחסני חשמל ו-KSP &bull; 23/12/2026 20:24</p>
 
 <div class="summary-cards">
-  <div class="summary-card">
-    <div class="number">94</div>
-    <div class="label">מוצרים שלנו מ-4 מותגים</div>
-  </div>
-  <div class="summary-card">
-    <div class="number">4</div>
-    <div class="label">מותגים נסרקו</div>
-  </div>
-  <div class="summary-card">
-    <div class="number">2</div>
-    <div class="label">רשתות מתחרות</div>
-  </div>
-  <div class="summary-card">
-    <div class="number" style="color:#dc2626;">27</div>
-    <div class="label">מוצרים עם מחיר מתחרה נמוך יותר</div>
-  </div>
+<div class="card blue">
+  <div class="number">92</div>
+  <div class="label">מוצרים שלנו (4 מותגים)</div>
+</div>
+<div class="card orange">
+  <div class="number">69</div>
+  <div class="label">נמצאו גם במחסני חשמל</div>
+</div>
+<div class="card red">
+  <div class="number">68</div>
+  <div class="label">זולים יותר במחסני חשמל</div>
+</div>
+<div class="card green">
+  <div class="number">1</div>
+  <div class="label">זולים יותר אצלנו</div>
+</div>
 </div>
 
-<div class="legend">
-  <span><span class="dot dot-green"></span> אנחנו זולים יותר</span>
-  <span><span class="dot dot-orange"></span> מחיר דומה (עד 10%)</span>
-  <span><span class="dot dot-red"></span> מתחרה זול יותר</span>
-  <span><span class="dot dot-gray"></span> לא נמצא אצל מתחרה</span>
+<div class="section">
+<h2>תקציר מנהלים</h2>
+<p style="line-height:1.8; font-size:14px;">
+מתוך <strong>92 מוצרים חיים</strong> מ-4 המותגים באתר שלנו, נמצאה התאמה ל-<strong>69 מוצרים</strong> באתר מחסני חשמל (payngo.co.il).<br>
+<strong style="color:#e53e3e">68 מוצרים (98.6%)</strong> זולים יותר במחסני חשמל, חלקם בפערים משמעותיים של עד 70%.<br>
+הפער הממוצע: <strong>127 ₪</strong> לטובת מחסני חשמל.<br>
+<strong>מוצר יחיד</strong> שלנו זול יותר: Razer Barracuda X (399 ₪ אצלנו מול 439 ₪ במחסני חשמל).<br>
+<strong>23 מוצרים</strong> לא נמצאו במחסני חשמל — ייתכן שהם ייחודיים לנו או שהמותג לא מפיץ דרכם.
+</p>
 </div>
 
-<div class="section-note">
-  <strong>הערה:</strong> מחסני חשמל מריצים כרגע "מבצע סוף שנה 2026" + "Summer Sale" של Turtle Beach עם הנחות משמעותיות על רבים מהמוצרים. KSP מציג מחירים רגילים + פריטי "מציאון/עודפים" בהנחה. הנתונים נאספו ב-23/12/2026 באמצעות חיפוש אינטרנט ועשויים לא לכלול את כל המוצרים.
+<div class="note ksp-note">
+<strong>KSP — חסימת גישה:</strong> האתר של KSP חוסם כל גישה אוטומטית (403 Forbidden) גם דרך שירותי סריקה חיצוניים.
+לא ניתן היה לבצע סקירת מחירים שוטפת. מידע חלקי מערוץ הטלגרם שלהם:
+<ul style="margin-top:8px; padding-right:20px; line-height:1.8;">
+<li>Corsair — מבצע רכיבי PC (מארזים, קירור נוזלי). מארז 3500X ב-249₪ (במקום 394₪), קירור Titan 360mm ב-569₪ (במקום 769₪)</li>
+<li>SCUF Envision Pro — נמכר ב-249₪ ב-Black Friday (אצלנו: 599₪, במחסני חשמל: לא נמכר)</li>
+<li>לסקירה מלאה מ-KSP יש לבצע סריקה ידנית או דרך IP ישראלי שלא חסום</li>
+</ul>
 </div>
 
-<!-- ═══════════════ CORSAIR ═══════════════ -->
-<div class="brand-section">
-  <div class="brand-header">
-    <div class="brand-logo brand-corsair">C</div>
-    <h2>CORSAIR</h2>
-    <span class="count">16 מוצרים שלנו</span>
-  </div>
+<div class="section">
+<h2><span class="brand-tag brand-razer">Razer</span> — 49 מוצרים באתר שלנו, 46 נמצאו במחסני חשמל</h2>
 
-  <table>
-    <thead>
-      <tr>
-        <th>מוצר</th>
-        <th>המחיר שלנו</th>
-        <th>מחסני חשמל</th>
-        <th>KSP</th>
-        <th>סטטוס</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr class="danger-row">
-        <td class="product-name">Corsair HS35 V2 — אוזניות חוטיות</td>
-        <td class="price">₪149</td>
-        <td class="price price-green">₪149 <span class="original-price">₪239</span> <span class="sale-badge">מבצע</span></td>
-        <td class="price price-neutral">₪199 (V3)</td>
-        <td><span class="cheaper-badge">שווה / זול</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair HS55 Stereo — אוזניות חוטיות</td>
-        <td class="price">₪369</td>
-        <td class="price price-green">₪149 <span class="original-price">₪399</span> <span class="sale-badge">מבצע</span></td>
-        <td class="price">₪299 (Wireless)</td>
-        <td><span class="expensive-badge">מתחרה זול ב-₪220</span></td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair HS55 Core Wireless — אוזניות אלחוטיות</td>
-        <td class="price">₪399 <span class="original-price">₪499</span></td>
-        <td class="na">—</td>
-        <td class="price price-green">₪299</td>
-        <td><span class="expensive-badge">KSP זול ב-₪100</span></td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair HS80 Max — אוזניות אלחוטיות</td>
-        <td class="price">₪699</td>
-        <td class="price price-green">₪399 <span class="original-price">₪1,099</span> <span class="sale-badge">מבצע!</span></td>
-        <td class="price">₪599</td>
-        <td><span class="expensive-badge">מחסני חשמל זול ב-₪300!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair VOID V2 RGB — אוזניות אלחוטיות</td>
-        <td class="na">לא באתר</td>
-        <td class="price">₪449 <span class="original-price">₪699</span> <span class="sale-badge">מבצע</span></td>
-        <td class="na">—</td>
-        <td class="price-neutral">אין אצלנו</td>
-      </tr>
-      <tr class="alert-row">
-        <td class="product-name">Corsair K70 Core TKL — מקלדת</td>
-        <td class="price">₪410</td>
-        <td class="price price-red">₪399-449 <span class="original-price">₪589-799</span> <span class="sale-badge">מבצע</span></td>
-        <td class="na">—</td>
-        <td><span class="cheaper-badge">מחיר דומה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair Katar Pro — עכבר חוטי</td>
-        <td class="price">₪129</td>
-        <td class="price price-green">₪89 <span class="original-price">₪129</span> <span class="sale-badge">מבצע</span></td>
-        <td class="na">—</td>
-        <td><span class="expensive-badge">מתחרה זול ב-₪40</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair M55 RGB Pro — עכבר חוטי</td>
-        <td class="price">₪199</td>
-        <td class="price price-red">₪159 <span class="original-price">₪229</span> <span class="sale-badge">מבצע</span></td>
-        <td class="na">—</td>
-        <td><span class="expensive-badge">מתחרה זול ב-₪40</span></td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair Katar Elite Wireless — עכבר אלחוטי</td>
-        <td class="price">₪389</td>
-        <td class="price price-red">₪199 <span class="original-price">₪319</span> <span class="sale-badge">מבצע</span></td>
-        <td class="na">—</td>
-        <td><span class="expensive-badge">מתחרה זול ב-₪190!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair DARK CORE RGB PRO — עכבר אלחוטי</td>
-        <td class="price">₪399</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair COMBO PACK — סט גיימינג</td>
-        <td class="price">₪649</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair MM100 — משטח לעכבר</td>
-        <td class="price">₪59</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair T3 Rush — כיסא גיימינג</td>
-        <td class="price">₪1,449</td>
-        <td class="price price-red">₪999 <span class="original-price">₪1,699</span> <span class="sale-badge">מבצע</span></td>
-        <td class="na">—</td>
-        <td><span class="expensive-badge">מתחרה זול ב-₪450!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair TC-100 Fabric — כיסא גיימינג</td>
-        <td class="price">₪1,179</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair TC500 Luxe — כיסא גיימינג</td>
-        <td class="price">₪2,179</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Corsair TC80 — כיסא גיימינג</td>
-        <td class="price">₪849</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-    </tbody>
-  </table>
+<table>
+<thead>
+<tr><th>#</th><th>מוצר</th><th>מחיר שלנו</th><th>מחיר מח"ח</th><th>הפרש</th><th>%</th></tr>
+</thead>
+<tbody>
+<tr class="diff-severe"><td>1</td><td>אוזניות גיימינג אלחוטיות Razer Kraken V4 עם THX Spatial Audio</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kraken-v4/" target="_blank">749 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350320.html" target="_blank">269 ₪</a></td><td><span class="diff-neg">-480 ₪</span></td><td><span class="diff-neg">64.1%</span></td></tr>
+<tr class="diff-severe"><td>2</td><td>אוזניות אלחוטיות לגיימינג  -  Razer Kaira Pro Hyperspeed PlayStat</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kaira-pro-hyperspeed-playstation/" target="_blank">949 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350318.html" target="_blank">599 ₪</a></td><td><span class="diff-neg">-350 ₪</span></td><td><span class="diff-neg">36.9%</span></td></tr>
+<tr class="diff-severe"><td>3</td><td>אוזניות גיימינג אלחוטיות - Razer Kaira HyperSpeed PlayStation</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kaira-hyperspeed-playstation/" target="_blank">649 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350319.html" target="_blank">399 ₪</a></td><td><span class="diff-neg">-250 ₪</span></td><td><span class="diff-neg">38.5%</span></td></tr>
+<tr class="diff-severe"><td>4</td><td>אוזניות גיימינג איכותיות בעיצוב מיינקראפט - Razer Kraken V4 X Min</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kraken-v4-x-minecraft-edition/" target="_blank">499 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383828.html" target="_blank">269 ₪</a></td><td><span class="diff-neg">-230 ₪</span></td><td><span class="diff-neg">46.1%</span></td></tr>
+<tr class="diff-severe"><td>5</td><td>אוזניות אלחוטיות Razer Opus X Mercury Edition עם ביטול רעשים ANC</td><td class="price"><a href="https://greenmobile.co.il/product/razer-opus-x-mercury-edition/" target="_blank">399 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350310.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-200 ₪</span></td><td><span class="diff-neg">50.1%</span></td></tr>
+<tr class="diff-severe"><td>6</td><td>בקר משחק אלחוטי Razer Raiju V3 Pro PlayStation 5 &amp; PC</td><td class="price"><a href="https://greenmobile.co.il/product/razer-raiju-v3-pro/" target="_blank">799 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383839.html" target="_blank">599 ₪</a></td><td><span class="diff-neg">-200 ₪</span></td><td><span class="diff-neg">25.0%</span></td></tr>
+<tr class="diff-severe"><td>7</td><td>מקלדת גיימינג מכאנית עם תאורת RGB מתקדמת - RAZER BlackWidow V3</td><td class="price"><a href="https://greenmobile.co.il/product/razer-blackwidow-v3/" target="_blank">499 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350348.html" target="_blank">299 ₪</a></td><td><span class="diff-neg">-200 ₪</span></td><td><span class="diff-neg">40.1%</span></td></tr>
+<tr class="diff-severe"><td>8</td><td>מיקרופון גיימינג מקצועי עם תאורת RGB דינמית ואיכות סאונד אולפנית </td><td class="price"><a href="https://greenmobile.co.il/product/razer-seiren-v3-chroma/" target="_blank">689 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350365.html" target="_blank">499 ₪</a></td><td><span class="diff-neg">-190 ₪</span></td><td><span class="diff-neg">27.6%</span></td></tr>
+<tr class="diff-severe"><td>9</td><td>מקלדת גיימינג מכאנית קומפקטית 60% עם תאורת RGB Chroma מתקדמת - Ra</td><td class="price"><a href="https://greenmobile.co.il/product/razer-huntsman-mini/" target="_blank">519 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350352.html" target="_blank">329 ₪</a></td><td><span class="diff-neg">-190 ₪</span></td><td><span class="diff-neg">36.6%</span></td></tr>
+<tr class="diff-severe"><td>10</td><td>אוזניות גיימינג אלחוטיות עם תאורת RGB מתקדמת - RAZER Barracuda X </td><td class="price"><a href="https://greenmobile.co.il/product/razer-barracuda-x-chroma/" target="_blank">629 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350313.html" target="_blank">439 ₪</a></td><td><span class="diff-neg">-190 ₪</span></td><td><span class="diff-neg">30.2%</span></td></tr>
+<tr class="diff-severe"><td>11</td><td>אוזניות גיימינג אלחוטיות עם סאונד עוצמתי ונוחות מתקדמת - Razer Ka</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kaira-pro-xbo/" target="_blank">629 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350315.html" target="_blank">449 ₪</a></td><td><span class="diff-neg">-180 ₪</span></td><td><span class="diff-neg">28.6%</span></td></tr>
+<tr class="diff-severe"><td>12</td><td>RAZER DeathStalker V2 – מקלדת גיימינג מכנית אולטרה-דקה עם תאורת R</td><td class="price"><a href="https://greenmobile.co.il/product/razer-deathstalker-v2/" target="_blank">777 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350350.html" target="_blank">599 ₪</a></td><td><span class="diff-neg">-178 ₪</span></td><td><span class="diff-neg">22.9%</span></td></tr>
+<tr class="diff-severe"><td>13</td><td>אוזניות גיימינג עם נוחות מקסימלית וביצועים מקצועיים - Razer Krake</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kraken-v4-x/" target="_blank">432 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350320.html" target="_blank">269 ₪</a></td><td><span class="diff-neg">-163 ₪</span></td><td><span class="diff-neg">37.7%</span></td></tr>
+<tr class="diff-severe"><td>14</td><td>אוזניות גיימינג אלחוטיות קלות במיוחד עם מיקרופון HyperClear וסאונ</td><td class="price"><a href="https://greenmobile.co.il/product/razer-blackshark-v3-x-hyperspeed/" target="_blank">499 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383832.html" target="_blank">349 ₪</a></td><td><span class="diff-neg">-150 ₪</span></td><td><span class="diff-neg">30.1%</span></td></tr>
+<tr class="diff-severe"><td>15</td><td>מקלדת גיימינג ארגונומית קומפקטית עם תאורת Chroma RGB מרשימה - Raz</td><td class="price"><a href="https://greenmobile.co.il/product/razer-ornata-v3-tenkeyless/" target="_blank">349 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350357.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-150 ₪</span></td><td><span class="diff-neg">43.0%</span></td></tr>
+<tr class="diff-severe"><td>16</td><td>אוזניות גיימינג אלחוטיות עם סאונד Hi-Fi וסינון רעשים אקטיבי - Raz</td><td class="price"><a href="https://greenmobile.co.il/product/razer-barracuda-pro/" target="_blank">949 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350311.html" target="_blank">799 ₪</a></td><td><span class="diff-neg">-150 ₪</span></td><td><span class="diff-neg">15.8%</span></td></tr>
+<tr class="diff-severe"><td>17</td><td>אוזניות גיימינג עם סאונד מקצועי ומיקרופון איכותי (צבע שחור) - Raz</td><td class="price"><a href="https://greenmobile.co.il/product/razer-blackshark-v2-x-usb/" target="_blank">349 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350317.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-150 ₪</span></td><td><span class="diff-neg">43.0%</span></td></tr>
+<tr class="diff-severe"><td>18</td><td>משטח לעכבר Razer Gigantus V2 Medium מהדורת Pokemon</td><td class="price"><a href="https://greenmobile.co.il/product/razer-gigantus-v2-medium-pokemon/" target="_blank">199 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350344.html" target="_blank">59 ₪</a></td><td><span class="diff-neg">-140 ₪</span></td><td><span class="diff-neg">70.4%</span></td></tr>
+<tr class="diff-severe"><td>19</td><td>משטח גיימינג איכותי בעיצוב רשמי של מיינקראפט - Razer Gigantus V2 </td><td class="price"><a href="https://greenmobile.co.il/product/razer-gigantus-v2-medium-minecraft-edition/" target="_blank">199 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350344.html" target="_blank">59 ₪</a></td><td><span class="diff-neg">-140 ₪</span></td><td><span class="diff-neg">70.4%</span></td></tr>
+<tr class="diff-severe"><td>20</td><td>משטח גיימינג איכותי בעיצוב רשמי של פוקימון - Razer Gigantus V2 Me</td><td class="price"><a href="https://greenmobile.co.il/product/razer-gigantus-v2-medium-pokemon-edition/" target="_blank">199 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350344.html" target="_blank">59 ₪</a></td><td><span class="diff-neg">-140 ₪</span></td><td><span class="diff-neg">70.4%</span></td></tr>
+<tr class="diff-severe"><td>21</td><td>עכבר גיימינג אלחוטי מהיר עם DPI 18K, חיי סוללה ארוכים ותאימות מלא</td><td class="price"><a href="https://greenmobile.co.il/product/razer-deathadder-v2-x-hyperspeed/" target="_blank">289 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350334.html" target="_blank">149 ₪</a></td><td><span class="diff-neg">-140 ₪</span></td><td><span class="diff-neg">48.4%</span></td></tr>
+<tr class="diff-severe"><td>22</td><td>עכבר גיימינג אלחוטי מהיר וקל במיוחד - Razer DeathAdder V3 Pro Wir</td><td class="price"><a href="https://greenmobile.co.il/product/razer-deathadder-v3-pro-wireless/" target="_blank">519 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350333.html" target="_blank">379 ₪</a></td><td><span class="diff-neg">-140 ₪</span></td><td><span class="diff-neg">27.0%</span></td></tr>
+<tr class="diff-severe"><td>23</td><td>אוזניות גיימינג עם מיקרופון HyperClear וחיבור USB מתקדם - Razer K</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kraken-v3-x-usb/" target="_blank">341 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350322.html" target="_blank">229 ₪</a></td><td><span class="diff-neg">-112 ₪</span></td><td><span class="diff-neg">32.8%</span></td></tr>
+<tr class="diff-severe"><td>24</td><td>עכבר גיימינג מהיר ומואר בעיצוב מיינקראפט ייחודי - Razer Cobra Min</td><td class="price"><a href="https://greenmobile.co.il/product/razer-cobra-minecraft-edition/" target="_blank">279 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383837.html" target="_blank">169 ₪</a></td><td><span class="diff-neg">-110 ₪</span></td><td><span class="diff-neg">39.4%</span></td></tr>
+<tr class="diff-warn"><td>25</td><td>מקלדת גיימינג מכנית קומפקטית עם תאורת Chroma RGB עוצמתית - Razer </td><td class="price"><a href="https://greenmobile.co.il/product/razer-blackwidow-v3-tenkeyless/" target="_blank">399 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350348.html" target="_blank">299 ₪</a></td><td><span class="diff-neg">-100 ₪</span></td><td><span class="diff-neg">25.1%</span></td></tr>
+<tr class="diff-warn"><td>26</td><td>עכבר גיימינג מהיר ומואר בעיצוב פוקימון ייחודי - Razer Cobra Pokém</td><td class="price"><a href="https://greenmobile.co.il/product/razer-cobra-pokemon-edition/" target="_blank">269 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383837.html" target="_blank">169 ₪</a></td><td><span class="diff-neg">-100 ₪</span></td><td><span class="diff-neg">37.2%</span></td></tr>
+<tr class="diff-warn"><td>27</td><td>אוזניות גיימינג עם סאונד מקצועי ומיקרופון איכותי - Razer BlackSha</td><td class="price"><a href="https://greenmobile.co.il/product/razer-blackshark-v2-x/" target="_blank">249 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350316.html" target="_blank">149 ₪</a></td><td><span class="diff-neg">-100 ₪</span></td><td><span class="diff-neg">40.2%</span></td></tr>
+<tr class="diff-warn"><td>28</td><td>עכבר גיימינג אלחוטי מהיר עם דיוק גבוה ותאורה חכמה - Razer Basilis</td><td class="price"><a href="https://greenmobile.co.il/product/razer-basilisk-v3-x-hyperspeed-wireless/" target="_blank">289 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350335.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-90 ₪</span></td><td><span class="diff-neg">31.1%</span></td></tr>
+<tr class="diff-warn"><td>29</td><td>עכבר גיימינג אלחוטי Razer Basilisk Mobile</td><td class="price"><a href="https://greenmobile.co.il/product/razer-basilisk-mobile/" target="_blank">385 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383834.html" target="_blank">299 ₪</a></td><td><span class="diff-neg">-86 ₪</span></td><td><span class="diff-neg">22.3%</span></td></tr>
+<tr class="diff-warn"><td>30</td><td>עכבר גיימינג אלחוטי מהיר, קל ובעל דיוק תחרותי - Razer Viper V3 Hy</td><td class="price"><a href="https://greenmobile.co.il/product/razer-viper-v3-hyperspeed/" target="_blank">279 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383836.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-80 ₪</span></td><td><span class="diff-neg">28.7%</span></td></tr>
+<tr class="diff-warn"><td>31</td><td>Razer DeathAdder V3 – עכבר גיימינג ארגונומי עם חיישן אופטי 30K, מ</td><td class="price"><a href="https://greenmobile.co.il/product/razer-deathadder-v3-%d7%a2%d7%9b%d7%91%d7%a8-%d7%92%d7%99%d7%99%d7%9e%d7%99%d7%a0%d7%92-%d7%90%d7%a8%d7%92%d7%95%d7%a0%d7%95%d7%9e%d7%99-%d7%a2%d7%9d-%d7%97%d7%99%d7%99%d7%a9%d7%9f-%d7%90/" target="_blank">279 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350332.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-80 ₪</span></td><td><span class="diff-neg">28.7%</span></td></tr>
+<tr class="diff-warn"><td>32</td><td>עכבר גיימינג אלחוטי Razer Viper V3 Pro SE</td><td class="price"><a href="https://greenmobile.co.il/product/razer-viper-v3-pro-se/" target="_blank">399 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383840.html" target="_blank">329 ₪</a></td><td><span class="diff-neg">-70 ₪</span></td><td><span class="diff-neg">17.5%</span></td></tr>
+<tr class="diff-warn"><td>33</td><td>Razer Basilisk V3 35K – עכבר גיימינג מתקדם עם חיישן Focus+ DPI 35</td><td class="price"><a href="https://greenmobile.co.il/product/razer-basilisk-v3-35k/" target="_blank">219 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350336.html" target="_blank">149 ₪</a></td><td><span class="diff-neg">-70 ₪</span></td><td><span class="diff-neg">32.0%</span></td></tr>
+<tr class="diff-warn"><td>34</td><td>מקלדת גיימינג מוארת עם מקשים שקטים ומדויקים - Razer Cynosa Lite</td><td class="price"><a href="https://greenmobile.co.il/product/razer-cynosa-lite/" target="_blank">199 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350349.html" target="_blank">129 ₪</a></td><td><span class="diff-neg">-70 ₪</span></td><td><span class="diff-neg">35.2%</span></td></tr>
+<tr class="diff-warn"><td>35</td><td>בקר משחק Razer Wolverine V3 Tournament Edition 8K PC</td><td class="price"><a href="https://greenmobile.co.il/product/razer-wolverine-v3-tournament-edition-8k-pc/" target="_blank">289 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383838.html" target="_blank">229 ₪</a></td><td><span class="diff-neg">-60 ₪</span></td><td><span class="diff-neg">20.8%</span></td></tr>
+<tr class="diff-warn"><td>36</td><td>אוזניות גיימינג עם סאונד עוצמתי במשקל נוצה - Razer Kraken X Lite</td><td class="price"><a href="https://greenmobile.co.il/product/razer-kraken-x-lite/" target="_blank">169 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350321.html" target="_blank">109 ₪</a></td><td><span class="diff-neg">-60 ₪</span></td><td><span class="diff-neg">35.5%</span></td></tr>
+<tr class="diff-warn"><td>37</td><td>עכבר גיימינג ארגונומי עם חיישן אופטי מדויק ו־5 כפתורים ניתנים לתכ</td><td class="price"><a href="https://greenmobile.co.il/product/razer-deathadder-essential/" target="_blank">125 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350331.html" target="_blank">69 ₪</a></td><td><span class="diff-neg">-56 ₪</span></td><td><span class="diff-neg">44.8%</span></td></tr>
+<tr class=""><td>38</td><td>עכבר גיימינג אלחוטי Razer Basilisk V3 Pro עם Chroma RGB ו-30K DPI</td><td class="price"><a href="https://greenmobile.co.il/product/razer-basilisk-v3-pro/" target="_blank">499 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383835.html" target="_blank">449 ₪</a></td><td><span class="diff-neg">-50 ₪</span></td><td><span class="diff-neg">10.0%</span></td></tr>
+<tr class=""><td>39</td><td>עכבר גיימינג אלחוטי Razer Viper V3 Pro</td><td class="price"><a href="https://greenmobile.co.il/product/razer-viper-v3-pro/" target="_blank">649 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350342.html" target="_blank">599 ₪</a></td><td><span class="diff-neg">-50 ₪</span></td><td><span class="diff-neg">7.7%</span></td></tr>
+<tr class=""><td>40</td><td>מקלדת גיימינג מבריקה עם תאורת Chroma RGB, מתגים Mecha-Membrane וע</td><td class="price"><a href="https://greenmobile.co.il/product/razer-ornata-v3/" target="_blank">249 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350357.html" target="_blank">199 ₪</a></td><td><span class="diff-neg">-50 ₪</span></td><td><span class="diff-neg">20.1%</span></td></tr>
+<tr class=""><td>41</td><td>משטח עכבר Razer Gigantus V2 3XL</td><td class="price"><a href="https://greenmobile.co.il/product/razer-gigantus-v2-3xl/" target="_blank">195 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350345.html" target="_blank">149 ₪</a></td><td><span class="diff-neg">-46 ₪</span></td><td><span class="diff-neg">23.6%</span></td></tr>
+<tr class=""><td>42</td><td>פד לעכבר Razer Goliathus Speed Small גיימינג</td><td class="price"><a href="https://greenmobile.co.il/product/razer-goliathus-speed-small/" target="_blank">69 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350343.html" target="_blank">27 ₪</a></td><td><span class="diff-neg">-42 ₪</span></td><td><span class="diff-neg">60.9%</span></td></tr>
+<tr class=""><td>43</td><td>מקלדת גיימינג ממברנה עם תאורת Chroma RGB, עמידה למים, פרופיל דק ו</td><td class="price"><a href="https://greenmobile.co.il/product/razer-ornata-v3-x/" target="_blank">129 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350359.html" target="_blank">99 ₪</a></td><td><span class="diff-neg">-30 ₪</span></td><td><span class="diff-neg">23.3%</span></td></tr>
+<tr class=""><td>44</td><td>עכבר גיימינג חוטי ארגונומי - Razer Basilisk V3</td><td class="price"><a href="https://greenmobile.co.il/product/razer-basilisk-v3/" target="_blank">179 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350336.html" target="_blank">149 ₪</a></td><td><span class="diff-neg">-30 ₪</span></td><td><span class="diff-neg">16.8%</span></td></tr>
+<tr class=""><td>45</td><td>משטח עכבר Razer Gigantus V2 Large לגיימינג</td><td class="price"><a href="https://greenmobile.co.il/product/razer-gigantus-v2-large/" target="_blank">98 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350346.html" target="_blank">69 ₪</a></td><td><span class="diff-neg">-29 ₪</span></td><td><span class="diff-neg">29.6%</span></td></tr>
+<tr class=""><td>46</td><td>אוזניות גיימינג אלחוטיות קלות משקל עם סאונד עוצמתי - Razer Barrac</td><td class="price"><a href="https://greenmobile.co.il/product/razer-barracuda-x/" target="_blank">399 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350313.html" target="_blank">439 ₪</a></td><td><span class="diff-pos">+40 ₪</span></td><td><span class="diff-pos">10.0%</span></td></tr>
+</tbody></table>
+<h3>לא נמצאו במחסני חשמל (3 מוצרים)</h3>
+<ul style="font-size:13px; line-height:1.8; padding-right:20px;">
+<li>מקלדת גיימינג מכנית בעיצוב מיינקראפט Razer BlackWidow V4 X Pokémon Edi — 729 ₪</li>
+<li>מקלדת גיימינג מכנית בעיצוב מיינקראפט  Razer BlackWidow V4 X Minecraft  — 759 ₪</li>
+<li>מקלדת גיימינג מכנית מהירה עם סוויצ'ים אופטיים, תאורת RGB ותגובה אולטרה — 699 ₪</li>
+</ul>
 </div>
 
-<!-- ═══════════════ RAZER ═══════════════ -->
-<div class="brand-section">
-  <div class="brand-header">
-    <div class="brand-logo brand-razer">R</div>
-    <h2>Razer</h2>
-    <span class="count">44 מוצרים שלנו</span>
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th>מוצר</th>
-        <th>המחיר שלנו</th>
-        <th>מחסני חשמל</th>
-        <th>KSP</th>
-        <th>סטטוס</th>
-      </tr>
-    </thead>
-    <tbody>
-      <!-- HEADSETS -->
-      <tr class="danger-row">
-        <td class="product-name">Razer BlackShark V2 X — אוזניות חוטיות</td>
-        <td class="price">₪249</td>
-        <td class="price">₪177 <span class="original-price">₪229</span> <span class="sale-badge">מבצע</span></td>
-        <td class="price">₪264</td>
-        <td><span class="expensive-badge">מחסני חשמל זול ב-₪72</span></td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer BlackShark V2 HyperSpeed — אוזניות אלחוטיות</td>
-        <td class="price">₪499</td>
-        <td class="price price-red">₪349 <span class="original-price">₪599</span> <span class="sale-badge">מבצע</span></td>
-        <td class="price">₪399</td>
-        <td><span class="expensive-badge">מחסני חשמל זול ב-₪150!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer BlackShark V3 X HyperSpeed — אוזניות אלחוטיות</td>
-        <td class="price">₪499</td>
-        <td class="na">—</td>
-        <td class="price">₪459</td>
-        <td><span class="expensive-badge">KSP זול ב-₪40</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer BlackShark V2 X USB — אוזניות חוטיות</td>
-        <td class="price">₪349</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kraken X Lite — אוזניות חוטיות</td>
-        <td class="price">₪169</td>
-        <td class="na">—</td>
-        <td class="price">₪178</td>
-        <td><span class="cheaper-badge">אנחנו זולים</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kraken V4 X — אוזניות חוטיות</td>
-        <td class="price">₪432</td>
-        <td class="na">—</td>
-        <td class="price">₪325</td>
-        <td><span class="expensive-badge">KSP זול ב-₪107</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kraken V4 — אוזניות אלחוטיות</td>
-        <td class="price">₪749</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Barracuda X — אוזניות אלחוטיות</td>
-        <td class="price">₪399</td>
-        <td class="price price-red">₪245 <span class="original-price">₪449</span> <span class="sale-badge">מבצע</span></td>
-        <td class="price">₪375</td>
-        <td><span class="expensive-badge">מחסני חשמל זול ב-₪154!</span></td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Barracuda X Chroma — אוזניות אלחוטיות</td>
-        <td class="price">₪629</td>
-        <td class="na">—</td>
-        <td class="price">₪319-379</td>
-        <td><span class="expensive-badge">KSP זול ב-₪250+!</span></td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Barracuda — אוזניות אלחוטיות</td>
-        <td class="na">—</td>
-        <td class="price">₪329 <span class="original-price">₪759</span> <span class="sale-badge">מבצע!</span></td>
-        <td class="na">—</td>
-        <td class="price-neutral">אין אצלנו, מבצע חזק</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Barracuda Pro — אוזניות אלחוטיות</td>
-        <td class="price">₪949</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kaira HyperSpeed PS — אוזניות אלחוטיות</td>
-        <td class="price">₪649</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kaira Pro HyperSpeed PS — אוזניות אלחוטיות</td>
-        <td class="price">₪949</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kaira Pro Xbox — אוזניות אלחוטיות</td>
-        <td class="price">₪629</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Opus X Mercury — אוזניות ANC</td>
-        <td class="price">₪399</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Kraken V3 X USB — אוזניות חוטיות</td>
-        <td class="price">₪341</td>
-        <td class="na">—</td>
-        <td class="price">₪199</td>
-        <td><span class="expensive-badge">KSP זול ב-₪142</span></td>
-      </tr>
-
-      <!-- MICE -->
-      <tr class="danger-row">
-        <td class="product-name">Razer Viper V3 HyperSpeed — עכבר אלחוטי</td>
-        <td class="price">₪279</td>
-        <td class="price price-red">₪177 <span class="original-price">₪279</span> <span class="sale-badge">מבצע</span></td>
-        <td class="price">₪279</td>
-        <td><span class="expensive-badge">מחסני חשמל זול ב-₪102</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Viper V3 Pro — עכבר אלחוטי</td>
-        <td class="price">₪649</td>
-        <td class="price">₪639 <span class="original-price">₪719</span></td>
-        <td class="price">₪649</td>
-        <td><span class="cheaper-badge">מחיר דומה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Viper V3 Pro SE — עכבר אלחוטי</td>
-        <td class="price">₪399</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer DeathAdder Essential — עכבר חוטי</td>
-        <td class="price">₪125</td>
-        <td class="na">—</td>
-        <td class="price">₪139</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪14</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer DeathAdder V3 — עכבר חוטי</td>
-        <td class="price">₪279</td>
-        <td class="na">—</td>
-        <td class="price">₪279</td>
-        <td><span class="cheaper-badge">מחיר זהה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer DeathAdder V3 Pro — עכבר אלחוטי</td>
-        <td class="price">₪519</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Basilisk V3 — עכבר חוטי</td>
-        <td class="price">₪179</td>
-        <td class="na">—</td>
-        <td class="price">₪289</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪110!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Basilisk V3 35K — עכבר חוטי</td>
-        <td class="price">₪219</td>
-        <td class="na">—</td>
-        <td class="price">₪339</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪120!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Basilisk V3 Pro — עכבר אלחוטי</td>
-        <td class="price">₪499</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Basilisk V3 X HyperSpeed — עכבר אלחוטי</td>
-        <td class="price">₪289</td>
-        <td class="na">—</td>
-        <td class="price">₪269</td>
-        <td><span class="expensive-badge">KSP זול ב-₪20</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Basilisk Mobile — עכבר אלחוטי</td>
-        <td class="price">₪385</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Cobra Pokémon — עכבר חוטי</td>
-        <td class="price">₪269</td>
-        <td class="price">₪249 <span class="original-price">₪320</span></td>
-        <td class="na">—</td>
-        <td><span class="expensive-badge">מתחרה זול ב-₪20</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Cobra Minecraft — עכבר חוטי</td>
-        <td class="price">₪279</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-
-      <!-- KEYBOARDS -->
-      <tr>
-        <td class="product-name">Razer Ornata V3 X — מקלדת ממברנה</td>
-        <td class="price">₪129</td>
-        <td class="na">—</td>
-        <td class="price">₪189</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪60!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Ornata V3 — מקלדת</td>
-        <td class="price">₪249</td>
-        <td class="price">₪259</td>
-        <td class="price">₪259</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪10</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Ornata V3 TKL — מקלדת</td>
-        <td class="price">₪349</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Cynosa Lite — מקלדת</td>
-        <td class="price">₪199</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer BlackWidow V3 — מקלדת מכנית</td>
-        <td class="price">₪499</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer BlackWidow V3 TKL — מקלדת מכנית</td>
-        <td class="price">₪399</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer BlackWidow V4 X Minecraft — מקלדת מכנית</td>
-        <td class="price">₪759</td>
-        <td class="na">—</td>
-        <td class="price">₪357 (V4 X)</td>
-        <td><span class="expensive-badge">KSP זול משמעותית</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Huntsman Mini — מקלדת מכנית 60%</td>
-        <td class="price">₪519</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Huntsman V2 TKL — מקלדת מכנית</td>
-        <td class="price">₪699</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer DeathStalker V2 — מקלדת</td>
-        <td class="price">₪777</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-
-      <!-- CONTROLLERS -->
-      <tr>
-        <td class="product-name">Razer Wolverine V3 Tournament — בקר PC</td>
-        <td class="price">₪289</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Razer Raiju V3 Pro — בקר PS5/PC</td>
-        <td class="price">₪799</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-
-      <!-- MOUSEPADS -->
-      <tr>
-        <td class="product-name">Razer Gigantus V2 Large — משטח לעכבר</td>
-        <td class="price">₪98</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-
-      <!-- MIC -->
-      <tr>
-        <td class="product-name">Razer Seiren V3 Chroma — מיקרופון</td>
-        <td class="price">₪689</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-    </tbody>
-  </table>
+<div class="section">
+<h2><span class="brand-tag brand-corsair">Corsair</span> — 0 מוצרים באתר שלנו, 0 נמצאו במחסני חשמל</h2>
 </div>
 
-<!-- ═══════════════ TURTLE BEACH ═══════════════ -->
-<div class="brand-section">
-  <div class="brand-header">
-    <div class="brand-logo brand-turtle">TB</div>
-    <h2>Turtle Beach</h2>
-    <span class="count">32 מוצרים שלנו</span>
-  </div>
+<div class="section">
+<h2><span class="brand-tag brand-turtle">Turtle Beach</span> — 26 מוצרים באתר שלנו, 23 נמצאו במחסני חשמל</h2>
 
-  <div class="section-note">
-    <strong>Turtle Beach Summer Sale:</strong> מחסני חשמל מקיימים דף מבצע ייעודי
-    <a href="https://www.payngo.co.il/turtlebeach-summersale2026">turtlebeach-summersale2026</a>
-    עם מוצרי Turtle Beach + ROCCAT (שייכת לקבוצה).
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th>מוצר</th>
-        <th>המחיר שלנו</th>
-        <th>מחסני חשמל</th>
-        <th>KSP</th>
-        <th>סטטוס</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td class="product-name">Turtle Beach Recon 50P / 50X — אוזניות חוטיות</td>
-        <td class="price">₪111</td>
-        <td class="na">—</td>
-        <td class="price">₪109</td>
-        <td><span class="cheaper-badge">מחיר דומה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Recon 70 (כל הגרסאות) — אוזניות חוטיות</td>
-        <td class="price">₪139</td>
-        <td class="na">—</td>
-        <td class="price">₪139</td>
-        <td><span class="cheaper-badge">מחיר זהה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Stealth 500 — אוזניות אלחוטיות PS</td>
-        <td class="price">₪349</td>
-        <td class="price">₪369</td>
-        <td class="price">₪369</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪20</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Stealth 600 Gen 2 MAX PS — אלחוטיות</td>
-        <td class="price">₪475</td>
-        <td class="na">—</td>
-        <td class="price">₪419 (Gen 3)</td>
-        <td><span class="expensive-badge">KSP Gen 3 זול ב-₪56</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Stealth 600 Gen 2 MAX Xbox — אלחוטיות</td>
-        <td class="price">₪475</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Stealth 700 Gen 2 MAX PS — אלחוטיות</td>
-        <td class="price">₪599</td>
-        <td class="na">—</td>
-        <td class="price">₪769 (Gen 3)</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪170 (Gen 2)</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Atlas Air — אוזניות אלחוטיות</td>
-        <td class="na">לא באתר</td>
-        <td class="price">₪699</td>
-        <td class="na">—</td>
-        <td class="price-neutral">אין אצלנו</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Stealth Pro II — אוזניות אלחוטיות</td>
-        <td class="na">לא באתר</td>
-        <td class="price">₪1,199 <span class="original-price">₪1,329</span></td>
-        <td class="na">—</td>
-        <td class="price-neutral">אין אצלנו</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Airlite Fit — אוזניות חוטיות</td>
-        <td class="price">₪109</td>
-        <td class="na">—</td>
-        <td class="price">₪99 (Mario Star)</td>
-        <td><span class="cheaper-badge">מחיר דומה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">PDP Afterglow Wave — עמדת טעינה DualSense</td>
-        <td class="price">₪119</td>
-        <td class="price">₪299</td>
-        <td class="na">—</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪180!</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Rematch Core — בקר Xbox חוטי</td>
-        <td class="price">₪138</td>
-        <td class="na">—</td>
-        <td class="price">₪159 (Advanced)</td>
-        <td><span class="cheaper-badge">אנחנו זולים</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Rematch Switch 2 — בקר אלחוטי</td>
-        <td class="price">₪222-249</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Recon Controller Xbox — בקר חוטי</td>
-        <td class="price">₪199</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Racer Wireless Wheel — הגה מירוץ</td>
-        <td class="price">₪549</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Stealth Pivot — בקר אלחוטי</td>
-        <td class="na">לא באתר</td>
-        <td class="na">—</td>
-        <td class="price">₪499</td>
-        <td class="price-neutral">אין אצלנו, KSP מוכר</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Victrix Pro BFG Reloaded — בקר מודולרי</td>
-        <td class="price">₪799</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach VelocityOne Flight — בקרת טיסה</td>
-        <td class="price">₪1,399</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach VelocityOne Flightstick — ג'ויסטיק</td>
-        <td class="price">₪499</td>
-        <td class="na">—</td>
-        <td class="price">₪490</td>
-        <td><span class="cheaper-badge">מחיר דומה</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach VelocityOne Flightdeck — מערכת טיסה</td>
-        <td class="price">₪1,499</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach VelocityOne Rudder — פדלי טיסה</td>
-        <td class="price">₪879 <span class="original-price">₪979</span></td>
-        <td class="na">—</td>
-        <td class="price">₪979</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪100</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Afterglow Wave — בקר Xbox חוטי RGB</td>
-        <td class="price">₪179</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Rematch Advanced — בקר Xbox</td>
-        <td class="price">₪179</td>
-        <td class="na">—</td>
-        <td class="price">₪159</td>
-        <td><span class="expensive-badge">KSP זול ב-₪20</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">Turtle Beach Sense Core — משטח עכבר</td>
-        <td class="price">₪68</td>
-        <td class="na">—</td>
-        <td class="na">—</td>
-        <td class="na">לא נמצא</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <div class="section-note" style="margin-top:16px;">
-    <strong>מוצרי ROCCAT (במבצע מחסני חשמל):</strong>
-    מחסני חשמל מציעים גם מוצרי ROCCAT (חברת בת של Turtle Beach) במבצע:
-    Vulcan II TKL Pro ב-₪599, Kone II חוטי ב-₪279, Pure Air אלחוטי ב-₪399.
-    <strong>ROCCAT לא נמכרת אצלנו כרגע.</strong>
-  </div>
+<table>
+<thead>
+<tr><th>#</th><th>מוצר</th><th>מחיר שלנו</th><th>מחיר מח"ח</th><th>הפרש</th><th>%</th></tr>
+</thead>
+<tbody>
+<tr class="diff-severe"><td>1</td><td>ערכת טיסה Turtle Beach VelocityOne Flightdeck</td><td class="price"><a href="https://greenmobile.co.il/product/%d7%a2%d7%a8%d7%9b%d7%aa-%d7%98%d7%99%d7%a1%d7%94-turtle-beach-velocity-flightdeck/" target="_blank">1499 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347868.html" target="_blank">999 ₪</a></td><td><span class="diff-neg">-500 ₪</span></td><td><span class="diff-neg">33.4%</span></td></tr>
+<tr class="diff-severe"><td>2</td><td>Turtle Beach VelocityOne Flight – מערכת בקרת טיסה ל-Xbox ו-PC</td><td class="price"><a href="https://greenmobile.co.il/product/%d7%9e%d7%a2%d7%a8%d7%9b%d7%aa-%d7%9e%d7%a7%d7%a6%d7%95%d7%a2%d7%99%d7%aa-%d7%9c%d7%91%d7%a7%d7%a8%d7%aa-%d7%98%d7%99%d7%a1%d7%94-turtle-beach-velocityone-flight-universal/" target="_blank">1399 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347865.html" target="_blank">999 ₪</a></td><td><span class="diff-neg">-400 ₪</span></td><td><span class="diff-neg">28.6%</span></td></tr>
+<tr class="diff-severe"><td>3</td><td>Turtle Beach VelocityOne Rudder – פדלים לבקרת טיסה ל-PC ו-Xbox</td><td class="price"><a href="https://greenmobile.co.il/product/%d7%a4%d7%93%d7%9c%d7%99%d7%9d-%d7%9c%d7%91%d7%a7%d7%a8-%d7%98%d7%99%d7%a1%d7%94-turtle-beach-velocityone-rudder/" target="_blank">979 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347866.html" target="_blank">699 ₪</a></td><td><span class="diff-neg">-280 ₪</span></td><td><span class="diff-neg">28.6%</span></td></tr>
+<tr class="diff-severe"><td>4</td><td>בקר משחק מודולרי אלחוטי Turtle Beach Victrix Pro BFG Reloaded</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-victrix-pro-bfg-reloaded/" target="_blank">799 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383853.html" target="_blank">599 ₪</a></td><td><span class="diff-neg">-200 ₪</span></td><td><span class="diff-neg">25.0%</span></td></tr>
+<tr class="diff-severe"><td>5</td><td>ג’ויסטיק Turtle Beach VelocityOne Flightstick ל-Xbox ול-PC</td><td class="price"><a href="https://greenmobile.co.il/product/%d7%92%d7%95%d7%99%d7%a1%d7%98%d7%99%d7%a7-%d7%98%d7%99%d7%a1%d7%94-turtle-beach-velocityone-flightstick/" target="_blank">499 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347867.html" target="_blank">329 ₪</a></td><td><span class="diff-neg">-170 ₪</span></td><td><span class="diff-neg">34.1%</span></td></tr>
+<tr class="diff-severe"><td>6</td><td>הגה מירוץ אלחוטי לגיימינג Turtle Beach Racer Wireless Wheel</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-racer-wireless-wheel/" target="_blank">549 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383870.html" target="_blank">399 ₪</a></td><td><span class="diff-neg">-150 ₪</span></td><td><span class="diff-neg">27.3%</span></td></tr>
+<tr class="diff-severe"><td>7</td><td>אוזניות גיימינג אלחוטיות - Turtle Beach Stealth 600 Gen 2 MAX For</td><td class="price"><a href="https://greenmobile.co.il/product/stealth-600-gen-2-max/" target="_blank">475 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347852.html" target="_blank">329 ₪</a></td><td><span class="diff-neg">-146 ₪</span></td><td><span class="diff-neg">30.7%</span></td></tr>
+<tr class="diff-severe"><td>8</td><td>אוזניות גיימינג אלחוטיות - Turtle Beach Stealth 600 Gen 2 MAX For</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-stealth-600-gen-2-max/" target="_blank">475 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347852.html" target="_blank">329 ₪</a></td><td><span class="diff-neg">-146 ₪</span></td><td><span class="diff-neg">30.7%</span></td></tr>
+<tr class="diff-warn"><td>9</td><td>אלחוטיות לגיימינג מותאמות לפלייסטיישן - Turtle Beach Stealth 500</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-stealth-500/" target="_blank">349 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347854.html" target="_blank">249 ₪</a></td><td><span class="diff-neg">-100 ₪</span></td><td><span class="diff-neg">28.7%</span></td></tr>
+<tr class="diff-warn"><td>10</td><td>אוזניות גיימינג אלחוטיות TURTLE BEACH STEALTH 700 GEN2 MAX For Pl</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-stealth-700-gen2-max-for-playstation/" target="_blank">599 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347851.html" target="_blank">499 ₪</a></td><td><span class="diff-neg">-100 ₪</span></td><td><span class="diff-neg">16.7%</span></td></tr>
+<tr class="diff-warn"><td>11</td><td>שלט גיימינג חוטי ל־Xbox ו־PC עם שליטה מתקדמת באודיו - Turtle Beac</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-controller/" target="_blank">199 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347862.html" target="_blank">129 ₪</a></td><td><span class="diff-neg">-70 ₪</span></td><td><span class="diff-neg">35.2%</span></td></tr>
+<tr class="diff-warn"><td>12</td><td>בקר גיימינג Turtle Beach Rematch Advanced Wired Purple Fade ל-Xbo</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-rematch-advanced-purple-fade/" target="_blank">179 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/350380.html" target="_blank">119 ₪</a></td><td><span class="diff-neg">-60 ₪</span></td><td><span class="diff-neg">33.5%</span></td></tr>
+<tr class="diff-warn"><td>13</td><td>בקר גיימינג Turtle Beach Afterglow Wave חוטי RGB ל-Xbox ו-PC</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-afterglow-wave-controller/" target="_blank">179 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347864.html" target="_blank">119 ₪</a></td><td><span class="diff-neg">-60 ₪</span></td><td><span class="diff-neg">33.5%</span></td></tr>
+<tr class=""><td>14</td><td>בקר גיימינג חוטי איכותי ל־Xbox ולמחשב - Turtle Beach Rematch Core</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-rematch-core/" target="_blank">138 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347863.html" target="_blank">89 ₪</a></td><td><span class="diff-neg">-49 ₪</span></td><td><span class="diff-neg">35.5%</span></td></tr>
+<tr class=""><td>15</td><td>אוזניות גיימינג בצבע ירוק שחור עם מיקרופון מתנתק - Turtle Beach R</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-50x/" target="_blank">111 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347857.html" target="_blank">69 ₪</a></td><td><span class="diff-neg">-42 ₪</span></td><td><span class="diff-neg">37.8%</span></td></tr>
+<tr class=""><td>16</td><td>אוזניות גיימינג בצבע כחול-שחור עם מיקרופון מתנתק - Turtle Beach R</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-50p/" target="_blank">111 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347856.html" target="_blank">69 ₪</a></td><td><span class="diff-neg">-42 ₪</span></td><td><span class="diff-neg">37.8%</span></td></tr>
+<tr class=""><td>17</td><td>אוזניות גיימינג עם סאונד עוצמתי ומיקרופון מתכוונן - Turtle Beach </td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-50/" target="_blank">111 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347855.html" target="_blank">69 ₪</a></td><td><span class="diff-neg">-42 ₪</span></td><td><span class="diff-neg">37.8%</span></td></tr>
+<tr class=""><td>18</td><td>אוזניות גיימינג עם סאונד עוצמתי ונוחות מקסימלית לכל פלטפורמה - Tu</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-70n/" target="_blank">139 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347859.html" target="_blank">99 ₪</a></td><td><span class="diff-neg">-40 ₪</span></td><td><span class="diff-neg">28.8%</span></td></tr>
+<tr class=""><td>19</td><td>אוזניות גיימינג עם סאונד עוצמתי ונוחות מקסימלית לכל פלטפורמה - Tu</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-70p/" target="_blank">139 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347860.html" target="_blank">99 ₪</a></td><td><span class="diff-neg">-40 ₪</span></td><td><span class="diff-neg">28.8%</span></td></tr>
+<tr class=""><td>20</td><td>אוזניות גיימינג עם סאונד עוצמתי ונוחות מקסימלית לכל פלטפורמה - Tu</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-70x/" target="_blank">139 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347861.html" target="_blank">99 ₪</a></td><td><span class="diff-neg">-40 ₪</span></td><td><span class="diff-neg">28.8%</span></td></tr>
+<tr class=""><td>21</td><td>אוזניות גיימינג עם סאונד עוצמתי ונוחות מקסימלית לכל פלטפורמה - Tu</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-recon-70/" target="_blank">139 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/347858.html" target="_blank">99 ₪</a></td><td><span class="diff-neg">-40 ₪</span></td><td><span class="diff-neg">28.8%</span></td></tr>
+<tr class=""><td>22</td><td>אוזניות גיימינג Turtle Beach Airlite Fit חוטיות עם מיקרופון</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-airlite-fit/" target="_blank">109 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383855.html" target="_blank">79 ₪</a></td><td><span class="diff-neg">-30 ₪</span></td><td><span class="diff-neg">27.5%</span></td></tr>
+<tr class=""><td>23</td><td>משטח עכבר לגיימרים Turtle Beach Sense Core Square 450×450 מ״מ</td><td class="price"><a href="https://greenmobile.co.il/product/turtle-beach-sense-core-square/" target="_blank">68 ₪</a></td><td class="price"><a href="https://www.payngo.co.il/383871.html" target="_blank">49 ₪</a></td><td><span class="diff-neg">-19 ₪</span></td><td><span class="diff-neg">27.9%</span></td></tr>
+</tbody></table>
+<h3>לא נמצאו במחסני חשמל (3 מוצרים)</h3>
+<ul style="font-size:13px; line-height:1.8; padding-right:20px;">
+<li>בקר משחק אלחוטי Turtle Beach Rematch תואם Nintendo Switch 2 - עיצובי S — 222 ₪</li>
+<li>בקר משחק אלחוטי Turtle Beach Rematch תואם Nintendo Switch 2 — 249 ₪</li>
+<li>בקר משחק חוטי Turtle Beach Rematch לקונסולת Nintendo Switch 2 — 119 ₪</li>
+</ul>
 </div>
 
-<!-- ═══════════════ SCUF ═══════════════ -->
-<div class="brand-section">
-  <div class="brand-header">
-    <div class="brand-logo brand-scuf">S</div>
-    <h2>SCUF</h2>
-    <span class="count">2 מוצרים שלנו</span>
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th>מוצר</th>
-        <th>המחיר שלנו</th>
-        <th>מחסני חשמל</th>
-        <th>KSP</th>
-        <th>סטטוס</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td class="product-name">SCUF Omega — בקר PS5/PC</td>
-        <td class="price">₪749</td>
-        <td class="na">—</td>
-        <td class="price">₪799</td>
-        <td><span class="cheaper-badge">אנחנו זולים ב-₪50</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">SCUF Envision Pro — בקר PC</td>
-        <td class="price">₪599</td>
-        <td class="na">—</td>
-        <td class="price">₪499</td>
-        <td><span class="expensive-badge">KSP זול ב-₪100</span></td>
-      </tr>
-      <tr>
-        <td class="product-name">SCUF — תיק קשיח לבקרים</td>
-        <td class="na">לא באתר</td>
-        <td class="price">₪75</td>
-        <td class="na">—</td>
-        <td class="price-neutral">אין אצלנו</td>
-      </tr>
-    </tbody>
-  </table>
+<div class="section">
+<h2><span class="brand-tag brand-scuf">SCUF</span> — 2 מוצרים באתר שלנו, 0 נמצאו במחסני חשמל</h2>
+<h3>לא נמצאו במחסני חשמל (2 מוצרים)</h3>
+<ul style="font-size:13px; line-height:1.8; padding-right:20px;">
+<li>בקר גיימינג אלחוטי SCUF Envision Pro למחשב עם פאדלים וג׳ויסטיקים Hall  — 599 ₪</li>
+<li>בקר אלחוטי SCUF Omega ל-PS5 ו-PC עם פאדלים וג׳ויסטיקים TMR — 749 ₪</li>
+</ul>
 </div>
 
-<!-- ═══════════════ SUMMARY ═══════════════ -->
-<div class="brand-section" style="border-right: 4px solid #dc2626;">
-  <h2 style="color:#dc2626; margin-bottom:16px;">⚠ פערים דורשי תשומת לב (מתחרה זול ב-₪100+)</h2>
-  <table>
-    <thead>
-      <tr>
-        <th>מוצר</th>
-        <th>אנחנו</th>
-        <th>מתחרה</th>
-        <th>פער</th>
-        <th>מתחרה</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr class="danger-row">
-        <td class="product-name">Corsair HS80 Max אוזניות אלחוטיות</td>
-        <td class="price">₪699</td>
-        <td class="price price-red">₪399</td>
-        <td class="price price-red">-₪300</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair T3 Rush כיסא גיימינג</td>
-        <td class="price">₪1,449</td>
-        <td class="price price-red">₪999</td>
-        <td class="price price-red">-₪450</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair Katar Elite Wireless עכבר</td>
-        <td class="price">₪389</td>
-        <td class="price price-red">₪199</td>
-        <td class="price price-red">-₪190</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair HS55 Stereo אוזניות חוטיות</td>
-        <td class="price">₪369</td>
-        <td class="price price-red">₪149</td>
-        <td class="price price-red">-₪220</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Barracuda X אוזניות אלחוטיות</td>
-        <td class="price">₪399</td>
-        <td class="price price-red">₪245</td>
-        <td class="price price-red">-₪154</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Barracuda X Chroma אוזניות</td>
-        <td class="price">₪629</td>
-        <td class="price price-red">₪319</td>
-        <td class="price price-red">-₪310</td>
-        <td>KSP</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer BlackShark V2 HyperSpeed אוזניות</td>
-        <td class="price">₪499</td>
-        <td class="price price-red">₪349</td>
-        <td class="price price-red">-₪150</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Viper V3 HyperSpeed עכבר</td>
-        <td class="price">₪279</td>
-        <td class="price price-red">₪177</td>
-        <td class="price price-red">-₪102</td>
-        <td>מחסני חשמל</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Kraken V3 X USB אוזניות</td>
-        <td class="price">₪341</td>
-        <td class="na">—</td>
-        <td class="price price-red">-₪142</td>
-        <td>KSP (₪199)</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Razer Kraken V4 X אוזניות</td>
-        <td class="price">₪432</td>
-        <td class="na">—</td>
-        <td class="price price-red">-₪107</td>
-        <td>KSP (₪325)</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">Corsair HS55 Core Wireless אוזניות</td>
-        <td class="price">₪399</td>
-        <td class="na">—</td>
-        <td class="price price-red">-₪100</td>
-        <td>KSP (₪299)</td>
-      </tr>
-      <tr class="danger-row">
-        <td class="product-name">SCUF Envision Pro בקר PC</td>
-        <td class="price">₪599</td>
-        <td class="na">—</td>
-        <td class="price price-red">-₪100</td>
-        <td>KSP (₪499)</td>
-      </tr>
-    </tbody>
-  </table>
+<div class="section">
+<h2>מתודולוגיה</h2>
+<ul style="font-size:13px; line-height:1.8; padding-right:20px;">
+<li><strong>מקור נתונים שלנו:</strong> WooCommerce REST API — כל המוצרים בסטטוס publish מ-4 המותגים</li>
+<li><strong>מחסני חשמל:</strong> סריקת payngo.co.il דרך שירות Context.dev (IP ישראלי) — חיפוש לפי שם מותג</li>
+<li><strong>KSP:</strong> חסום לסריקה אוטומטית (403). מידע חלקי מערוץ טלגרם ומקורות משניים</li>
+<li><strong>התאמת מוצרים:</strong> לפי שם דגם (keyword matching). ייתכנו חוסרי-התאמה במקרי קצה</li>
+<li><strong>מחירי מחסני חשמל:</strong> מחיר מוצג (כולל מבצע אם קיים). לא ניתן להבחין בין מחיר רגיל למבצע בסריקה</li>
+<li><strong>תאריך סריקה:</strong> 23/12/2026 20:24</li>
+</ul>
 </div>
 
-<div class="brand-section" style="border-right: 4px solid #16a34a;">
-  <h2 style="color:#16a34a; margin-bottom:16px;">✓ אנחנו זולים יותר (מוצרים שבהם יש לנו יתרון)</h2>
-  <table>
-    <thead>
-      <tr>
-        <th>מוצר</th>
-        <th>אנחנו</th>
-        <th>מתחרה הזול ביותר</th>
-        <th>יתרון שלנו</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Razer Basilisk V3 חוטי</td>
-        <td class="price">₪179</td>
-        <td class="price">₪289 (KSP)</td>
-        <td class="price price-green">+₪110</td>
-      </tr>
-      <tr>
-        <td>Razer Basilisk V3 35K חוטי</td>
-        <td class="price">₪219</td>
-        <td class="price">₪339 (KSP)</td>
-        <td class="price price-green">+₪120</td>
-      </tr>
-      <tr>
-        <td>PDP Afterglow Wave עמדת טעינה</td>
-        <td class="price">₪119</td>
-        <td class="price">₪299 (מחסני חשמל)</td>
-        <td class="price price-green">+₪180</td>
-      </tr>
-      <tr>
-        <td>Turtle Beach Stealth 700 Gen 2 MAX</td>
-        <td class="price">₪599</td>
-        <td class="price">₪769 (KSP Gen 3)</td>
-        <td class="price price-green">+₪170</td>
-      </tr>
-      <tr>
-        <td>Turtle Beach VelocityOne Rudder</td>
-        <td class="price">₪879</td>
-        <td class="price">₪979 (KSP)</td>
-        <td class="price price-green">+₪100</td>
-      </tr>
-      <tr>
-        <td>Razer Ornata V3 X מקלדת</td>
-        <td class="price">₪129</td>
-        <td class="price">₪189 (KSP)</td>
-        <td class="price price-green">+₪60</td>
-      </tr>
-      <tr>
-        <td>SCUF Omega בקר PS5</td>
-        <td class="price">₪749</td>
-        <td class="price">₪799 (KSP)</td>
-        <td class="price price-green">+₪50</td>
-      </tr>
-    </tbody>
-  </table>
+<div class="note">
+<strong>המלצה:</strong> מומלץ לבצע סקירה ידנית של KSP (דרך דפדפן רגיל) כי הם חוסמים סריקה אוטומטית.
+כמו כן, חלק מהמחירים במחסני חשמל עשויים להיות מחירי מבצע זמניים — כדאי לעקוב.
 </div>
 
-<div class="footer">
-  <p>הדוח נוצר אוטומטית ב-23/12/2026 על ידי Claude • Green Mobile</p>
-  <p>המחירים נאספו מחיפושי אינטרנט ועשויים לא לשקף את כל המוצרים או המחירים העדכניים ביותר.</p>
-  <p>מחירי מחסני חשמל כוללים מבצע "סוף שנה 2026" + "Turtle Beach Summer Sale" הפעילים כרגע.</p>
-</div>
-
+<p class="footer">הופק אוטומטית על ידי Claude &bull; Green Mobile &bull; 23/12/2026</p>
 </div>
 </body>
 </html>
