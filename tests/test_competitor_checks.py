@@ -26,6 +26,8 @@ CASES = [
     ("אוזניות גיימינג אלחוטיות - Turtle Beach Stealth 600 Gen 2 MAX For Playstation", "אוזניות Turtle Beach Stealth 600 Gen 2 MAX Xbox", ""),
     ("אוזניות גיימינג אלחוטיות - Turtle Beach Stealth 600 Gen 2 MAX For Xbox", "אוזניות אלחוטיות Turtle Beach Stealth 600 Gen 3 Xbox", ""),
     ("אוזניות Corsair HS55", 'אוזניות גיימינג חוטיות 3.5 מ"מ HS55 Corsair', "match"),
+    ("אוזניות גיימינג איכותיות עם סאונד היקפי - Corsair HS55", 'אוזניות גיימינג חוטיות 3.5 מ"מ HS55 Corsair', "check"),
+    ("בקר אלחוטי Turtle Beach Rematch תואם Nintendo Switch 2 - עיצובי Super Mario", "בקר אלחוטי לקונסולה Nintendo Switch 2 צבע שחור Turtle Beach Rematch", ""),
     ("עכבר Razer Cobra", "משטח Razer Cobra", ""),
 ]
 for a, b, w in CASES:
@@ -48,6 +50,7 @@ except ValueError: pass
 assert not C._host_ok("https://127.0.0.1/") and not C._host_ok("http://www.bug.co.il/") and not C._host_ok("https://localhost/")
 C.threading.Thread = lambda target, args, daemon: types.SimpleNamespace(start=lambda: None)
 run = C.start_run(a["id"], "אסי"); ext = run["ext"][0]
+assert [s["chain"] for s in C.start_run(a["id"], "", "bug")["sources"]] == ["bug"]
 assert len(run["ext"]) == 1 and len(run["sources"]) == 2
 before = {k: v for k, v in ST.items() if k.startswith(("cmp_", f"cmpc:{b['id']}"))}
 C.ingest(run["token"], ext["id"], [{"name": "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "price": 429, "sale": 245, "url": "https://ksp.co.il/web/item/9"}])

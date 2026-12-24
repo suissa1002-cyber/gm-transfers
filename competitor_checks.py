@@ -223,18 +223,21 @@ def refresh_ours(cid) -> list:
 
 
 # ── סריקה ─────────────────────────────────────────────────────────
-def start_run(cid, by="") -> dict:
-    """פותח ריצה לבדיקה **אחת**. מקורות server נסרקים כאן ברקע; ext נשלחים לתוסף."""
+def start_run(cid, by="", chain="") -> dict:
+    """פותח ריצה לבדיקה **אחת** (או רק לרשת אחת מתוכה). מקורות server נסרקים כאן ברקע; ext נשלחים לתוסף."""
     c = get(cid)
     if not c:
         raise ValueError("הבדיקה לא נמצאה")
     ch, tok = chains(), secrets.token_urlsafe(18)
-    ext = [s for s in c["sources"] if ch[s["chain"]]["mode"] == "ext"]
-    srv = [s for s in c["sources"] if ch[s["chain"]]["mode"] == "server"]
+    src = [s for s in c["sources"] if not chain or s["chain"] == chain]
+    if not src:
+        raise ValueError("הרשת הזו לא בבדיקה")
+    ext = [s for s in src if ch[s["chain"]]["mode"] == "ext"]
+    srv = [s for s in src if ch[s["chain"]]["mode"] == "server"]
     _jset(f"cmpc_run:{tok}", {"ts": time.time(), "by": by, "check": cid,
-                              "expected": [s["id"] for s in c["sources"]], "got": {}, "ours": False})
+                              "expected": [s["id"] for s in src], "got": {}, "ours": False})
     threading.Thread(target=_server_run, args=(tok, cid, srv), daemon=True).start()
-    return {"token": tok, "sources": c["sources"], "ext": [{**s, "full": True} for s in ext]}
+    return {"token": tok, "sources": src, "ext": [{**s, "full": True} for s in ext]}
 
 
 def run_status(tok) -> dict | None:
@@ -475,14 +478,14 @@ _VARIANT = {"x", "xs", "s", "pro", "mini", "lite", "se", "max", "plus", "ultra",
             "minecraft", "pokemon", "medium", "large", "small", "xl", "xxl", "3xl", "xxxl", "core", "advanced", "air",
             "fe", "fold", "flip", "slim", "ti", "gen1", "gen2", "gen3", "gen4", "gen5", "nano", "prime", "speed", "control",
             "mobile", "fit", "duo", "edge", "neo", "note", "classic", "tournament", "mercury", "quartz", "phantom", "niko",
-            "faker", "zenless", "roblox", "fortnite", "halo", "kitty", "sanrio", "genshin", "valorant", "hatsune"}
+            "faker", "zenless", "roblox", "fortnite", "halo", "kitty", "sanrio", "mario", "zelda", "genshin", "valorant", "hatsune"}
 # מילים שלא מבדילות בין דגמים
 _NOISE = {"gaming", "gamer", "headset", "headphones", "earbuds", "mouse", "keyboard", "controller", "mousepad", "for", "with",
           "and", "the", "of", "by", "edition", "thx", "spatial", "audio", "hall", "effect", "tmr", "dpi", "hyperclear", "focus",
           "optical", "esports", "fps", "moba", "hi", "fi", "anc", "enc", "bluetooth", "bt", "pc", "mac", "mecha", "membrane",
           "switch", "switches", "sound", "surround", "tws", "wifi", "led", "type", "israel", "official", "new", "surface",
           "black", "white", "red", "blue", "green", "pink", "purple", "gray", "grey", "silver", "gold", "yellow", "orange",
-          "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "mario", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
+          "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
 # מאפיין שלפעמים רק צד אחד כותב → "לבדיקה", לא התאמה ודאית ולא פסילה
 _SOFT = {"chroma", "usb", "multiplatform", "wireless", "wired", "fade", "tenkeyless60"}
 _UNIT = re.compile(r"^(\d+(?:\.\d+)?)(mah|w|k|hz|khz|mm|ml|inch|gb|tb|pct)$")
@@ -526,7 +529,8 @@ def sig(name: str, brand_words=()) -> dict:
     n = re.sub(r"\d+\s*[x×*]\s*\d+(\s*מ.?מ)?", " ", n)              # מידות
     n = re.sub(r"\brz\d\d-?\w[\w-]*", " ", n)                        # מק"ט יצרן
     toks = re.findall(r"[a-z0-9.]*[a-z0-9]", re.sub(r"[^a-z0-9.\s]", " ", n))
-    out = {"hard": set(), "soft": set(), "units": {}, "plat": plat, "kind": _kind(name), "conn": conn}
+    out = {"hard": set(), "soft": set(), "units": {}, "plat": plat, "kind": _kind(name), "conn": conn,
+           "surround": bool(re.search(r"היקפי|surround", n)), "stereo": bool(re.search(r"סטריאו|stereo|3\.5 ?מ", name.lower()))}
     bw = {w for b in brand_words for w in b.lower().split()}
     for i, t in enumerate(toks):
         t = t.strip(".")
@@ -571,6 +575,8 @@ def compare(a: dict, b: dict) -> str:
         return ""
     if bool(a["plat"]) != bool(b["plat"]):
         doubt = True
+    if any(x["surround"] and y["stereo"] and not y["surround"] for x, y in ((a, b), (b, a))):
+        doubt = True                                                  # HS55 Surround ≠ HS55 Stereo
     if a["soft"] ^ b["soft"]:
         doubt = True
     if not a["kind"] or not b["kind"]:

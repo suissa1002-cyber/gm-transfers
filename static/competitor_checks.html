@@ -139,31 +139,31 @@ function draw(){
   const c=CK.check, ks=Object.keys(CK.chains), rows=CK.rows.filter(T[TAB][1]), last=Math.max(0,...Object.values(CK.fresh).map(x=>x.ts));
   const pend=CK.rows.filter(r=>r.plan&&r.plan.status==='pending'), needExt=c.sources.some(s=>CK.chains[s.chain]&&CK.chains[s.chain].mode==='ext');
   app.innerHTML=`<p style="margin:0 0 6px"><a href="/competitors">→ כל הבדיקות</a></p>
-  <div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${c.brands.map(b=>esc(b.name)).join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync()" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
+  <div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${c.brands.map(b=>esc(b.name)).join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync('')" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
   ${needExt?extNote():''}
   <div class="card"><div class="row" style="justify-content:space-between"><span>סונכרן ${ago(last)}</span></div><div id="prog" class="row mut" style="gap:6px 18px;margin-top:6px">${prog()}</div></div>
   ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מבצעים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}
   <div class="tabs">${Object.entries(T).map(([k,[t,f]])=>`<button class="sm" aria-pressed="${TAB===k}" onclick="TAB='${k}';draw()">${t} (${CK.rows.filter(f).length})</button>`).join('')}</div>
-  <div class="card tw" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}</th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>
+  <div class="card tw" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}<div><button class="link" onclick="sync('${k}')" ${RUN?'disabled':''} aria-label="סנכרן רק את ${esc(CK.chains[k].name)}">סנכרן רק אותה</button></div></th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>
   ${rows.map(r=>`<tr><td><input type="checkbox" aria-label="בחר" ${SEL.has(r.id)?'checked':''} ${r.gap>0?'':'disabled'} onchange="this.checked?SEL.add(${r.id}):SEL.delete(${r.id});bar()"></td>
    <td class="n"><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>${r.stock?'':' <span class="bad mut">אזל אצלנו</span>'}${planCell(r)}</td>
    <td><span class="pr">${nis(r.price)}</span>${r.regular&&r.price<r.regular?`<br><s>${nis(r.regular)}</s>`:''}${r.until?`<div class="mut">עד ${dt(r.until)}</div>`:''}</td>
    ${ks.map(k=>`<td class="p">${cell(r,k)}</td>`).join('')}
    <td>${r.gap==null?'<span class="mut">—</span>':r.gap>.5?`<b class="bad">יקרים ב-${nis(r.gap)}</b>`:r.gap<-.5?`<span class="ok">זולים ב-${nis(-r.gap)}</span>`:'אותו מחיר'}${r.low?`<div class="mut">${esc(CK.chains[r.low_chain].name)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="${ks.length+4}" class="mut" style="padding:24px;text-align:center">${CK.rows.length?'אין מוצרים בסינון הזה':'עוד לא היה סנכרון. לחיצה על "סנכרן את הבדיקה הזו" תביא את המוצרים והמחירים.'}</td></tr>`}
   </tbody></table></div>`; bar(); }
-function prog(){ const g=RUN?RUN.got:null;
-  return CK.check.sources.map(s=>{ const f=CK.fresh[s.id], x=g&&g[s.id]; return `<span>${g?(x?(x.error?'✗':'✓'):'⏳'):''} ${esc(s.label)}: ${x&&x.error?`<span class="bad">${esc(x.error)}</span>`:x?x.n+' מוצרים'+(x.note?` (${esc(x.note)})`:''):g?'סורק…':f?f.n+' מוצרים':'עוד לא נסרק'}</span>`; }).join('')+(RUN&&RUN.err?`<span class="bad">${esc(RUN.err)}</span>`:''); }
+function prog(){ return CK.check.sources.map(s=>{ const g=RUN&&RUN.ids.includes(s.id)?RUN.got:null, f=CK.fresh[s.id], x=g&&g[s.id]; return `<span>${g?(x?(x.error?'✗':'✓'):'⏳'):''} ${esc(s.label)}: ${x&&x.error?`<span class="bad">${esc(x.error)}</span>`:x?x.n+' מוצרים'+(x.note?` (${esc(x.note)})`:''):g?'סורק…':f?f.n+' מוצרים':'עוד לא נסרק'}</span>`; }).join('')+(RUN&&RUN.err?`<span class="bad">${esc(RUN.err)}</span>`:''); }
 function selAll(on){ CK.rows.filter(T[TAB][1]).forEach(r=>{ if(r.gap>0) on?SEL.add(r.id):SEL.delete(r.id); }); draw(); }
 function bar(){ const b=$('#bar'); b.style.display=SEL.size?'block':'none'; b.innerHTML=`<div><b>${SEL.size} מוצרים נבחרו</b><button class="pri" onclick="propose()">הכן מבצע</button><button onclick="SEL.clear();draw()">נקה בחירה</button></div>`; }
 async function ovr(id,ch,v){ try{ await api(`checks/${cid}/override`,'POST',{wc_id:id,chain:ch,value:v}); await load(); }catch(e){ fail(e); } }
 function ovrUrl(id,ch){ const u=prompt('כתובת דף המוצר אצל הרשת, כפי שהיא מופיעה בתוצאות החיפוש שלהם:'); if(u) ovr(id,ch,u.trim()); }
 
 /* ── סנכרון: רק הבדיקה הזו ── */
-async function sync(){
-  const ch=CK.chains, ext=CK.check.sources.filter(s=>ch[s.chain].mode==='ext');
+async function sync(only){
+  const ch=CK.chains, ext=CK.check.sources.filter(s=>ch[s.chain].mode==='ext'&&(!only||s.chain===only));
+  if(only&&ext.length&&!extOk()){ toast('הרשת הזו נקראת דרך התוסף. ההוראות בראש הדף.'); return; }
   if(ext.length&&!extOk()&&!confirm('התוסף לא מותקן או לא מעודכן, ולכן '+[...new Set(ext.map(s=>ch[s.chain].name))].join(' ו-')+' לא יסונכרנו עכשיו. להמשיך עם שאר הרשתות?')) return;
-  try{ const run=await api(`checks/${cid}/run`,'POST'); const skip=!extOk();
-    RUN={got:{}}; if(skip) ext.forEach(s=>RUN.got[s.id]={error:'צריך את התוסף'}); draw();
+  try{ const run=await api(`checks/${cid}/run?chain=${encodeURIComponent(only)}`,'POST'); const skip=!extOk();
+    RUN={got:{},ids:run.sources.map(s=>s.id)}; if(skip) ext.forEach(s=>RUN.got[s.id]={error:'צריך את התוסף'}); draw();
     if(run.ext.length&&!skip) window.postMessage({type:'gm-cmp-start',token:run.token,api:run.api,sources:run.ext},'*');
     const t0=Date.now(), max=120000+Math.max(1,...Object.values(run.ext.reduce((a,s)=>(a[s.chain]=(a[s.chain]||0)+1,a),{})))*310000;
     const poll=async()=>{ let st={}; try{ st=await api('checks-run/'+run.token); }catch(e){}

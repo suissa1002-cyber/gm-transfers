@@ -1795,10 +1795,10 @@ def cmp_check_archive(cid: str, x_admin_key: Optional[str] = Header(None)):
 
 
 @app.post("/api/competitors/checks/{cid}/run")
-def cmp_check_run(cid: str, x_admin_key: Optional[str] = Header(None)):
+def cmp_check_run(cid: str, chain: str = "", x_admin_key: Optional[str] = Header(None)):
     by = _cmp_owner(x_admin_key)
     import competitor_checks as _cc
-    r = _cmp_try(_cc.start_run, cid, by)
+    r = _cmp_try(_cc.start_run, cid, by, chain)
     r["api"] = (cfg.APP_BASE_URL or "https://gm-transfers.onrender.com").rstrip("/")
     return r
 
