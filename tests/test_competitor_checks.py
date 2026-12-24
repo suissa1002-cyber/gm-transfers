@@ -11,7 +11,7 @@ zp = types.ModuleType("zap_price"); zp.shadows_for = lambda pid: []; sys.modules
 import competitor_checks as C
 import competitor_prices as P
 
-W = ["Razer", "Corsair", "Turtle Beach"]
+W = ["Razer", "Corsair", "Turtle Beach", "JBL", "Samsung"]
 cmp = lambda a, b: C.compare(C.sig(a, W), C.sig(b, W))
 CASES = [
     ("אוזניות גיימינג אלחוטיות Razer Kraken V4 עם THX Spatial Audio", "אוזניות גיימינג חוטיות Kraken V4 X Razer", ""),
@@ -30,6 +30,11 @@ CASES = [
     ("בקר אלחוטי Turtle Beach Rematch תואם Nintendo Switch 2 - עיצובי Super Mario", "בקר אלחוטי לקונסולה Nintendo Switch 2 צבע שחור Turtle Beach Rematch", ""),
     ("Samsung Galaxy S26 Ultra 256GB", "טלפון סלולרי Samsung Galaxy S26 Ultra SM-S948B 12GB/256GB", "check"),
     ("משטח לעכבר Corsair MM100", "משטח לעכבר Corsair MM300", ""),
+    ("רמקול נייד - JBL Flip Essential", "רמקול אלחוטי נייד Flip Essential 2 JBL", ""),
+    ("רמקול בלוטות' נייד - JBL Flip 7", "רמקול אלחוטי נייד Flip 7 JBL", "match"),
+    ("רמקול בלוטות' נייד - JBL Flip 7", "רמקול אלחוטי נייד Flip 6 JBL", ""),
+    ("סמארטפון Samsung Galaxy S26 Plus 12GB Ram", "סמארטפון Galaxy S26 Plus 12GB+512GB כסוף Samsung", "check"),
+    ("סמארטפון Samsung Galaxy S26 Ultra", "כיסוי סיליקון מגנטי עבור Galaxy S26 Ultra - כחול Samsung", ""),
     ("עכבר Razer Cobra", "משטח Razer Cobra", ""),
 ]
 for a, b, w in CASES:

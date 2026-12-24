@@ -246,7 +246,7 @@ def search_ours(q: str) -> list:
 
 
 _QDROP = {"fps", "moba", "dpi", "rgb", "thx", "hyperclear", "esports", "for", "with", "and", "the", "chroma", "bluetooth",
-          "usb", "hd", "led", "tws", "enc", "anc", "to", "of", "type", "wifi", "hz", "mah"}
+          "usb", "hd", "led", "ram", "over-ear", "on-ear", "in-ear", "pure", "bass", "edition", "ip67", "ip68", "ip65", "ip55", "ip54", "tws", "enc", "anc", "to", "of", "type", "wifi", "hz", "mah"}
 
 
 def search_text(name: str, brand="") -> str:
@@ -254,7 +254,7 @@ def search_text(name: str, brand="") -> str:
     toks, out = re.findall(r"[A-Za-z0-9][A-Za-z0-9.+'-]*", (name or "").replace("é", "e")), []
     for t in toks:
         t = t.strip(".-'").lower()
-        if not t or t in _QDROP or t in out or re.fullmatch(r"\d{4,}|\d+(?:hz|mah|mm|w|dpi|k)", t):
+        if not t or t in _QDROP or t in out or re.fullmatch(r"\d{4,}|\d+\.\d+|\d+(?:hz|mah|mm|w|dpi|k|mp|gb)", t):
             continue
         out.append(t)
     bw = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", brand or "")]
@@ -553,13 +553,15 @@ _NOISE = {"gaming", "gamer", "headset", "headphones", "earbuds", "mouse", "keybo
           "optical", "esports", "fps", "moba", "hi", "fi", "anc", "enc", "bluetooth", "bt", "pc", "mac", "mecha", "membrane",
           "switch", "switches", "sound", "surround", "tws", "wifi", "led", "type", "israel", "official", "new", "surface",
           "black", "white", "red", "blue", "green", "pink", "purple", "gray", "grey", "silver", "gold", "yellow", "orange",
-          "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "sm", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
+          "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "sm", "ram", "over", "ear", "in", "on", "pure", "bass", "smartphone", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
 # מאפיין שלפעמים רק צד אחד כותב → "לבדיקה", לא התאמה ודאית ולא פסילה
 _SOFT = {"chroma", "usb", "multiplatform", "wireless", "wired", "fade", "tenkeyless60"}
-_UNIT = re.compile(r"^(\d+(?:\.\d+)?)(mah|w|k|hz|khz|mm|ml|inch|gb|tb|pct)$")
+_UNIT = re.compile(r"^(\d+(?:\.\d+)?)(mah|w|k|hz|khz|mm|ml|inch|gb|tb|pct|mp)$")
 _KIND = [("mouse", r"עכבר(?!ים)(?! ל)"), ("pad", r"משטח|\bפד\b|mouse ?pad"), ("keyboard", r"מקלדת|מקלדות"),
          ("headset", r"אוזני"), ("controller", r"בקר |בקר$|שלט|ג.ויסטיק|controller"), ("mic", r"מיקרופון (?!מת|איכ|hyper)"),
-         ("chair", r"כיסא"), ("speaker", r"רמקול"), ("wheel", r"הגה"), ("dock", r"עמדת|תחנת"), ("case", r"מארז|נרתיק|כיסוי")]
+         ("chair", r"כיסא"), ("speaker", r"רמקול"), ("wheel", r"הגה"), ("dock", r"עמדת|תחנת"), ("case", r"מארז|נרתיק|כיסוי|חיפוי|\bמגן|מדבק"),
+         ("phone", r"סמארטפון|טלפון|smartphone"), ("tablet", r"טאבלט|tablet"), ("watch", r"שעון"), ("console", r"קונסול"),
+         ("game", r"\bמשחק (?!אלחוטי|חוטי|מודולרי|מקצועי|razer|turtle|scuf)"), ("power", r"מטען|סוללה|סוללת"), ("cable", r"\bכבל"), ("strap", r"רצועה|רצועת")]
 
 
 def _kind(name: str) -> str:
@@ -577,7 +579,7 @@ def _kind(name: str) -> str:
 def sig(name: str, brand_words=()) -> dict:
     """חתימת דגם: hard (מילות דגם), soft, יחידות מידה, פלטפורמות, סוג, חיבור."""
     n = _html.unescape(name or "").lower().replace("é", "e").replace("־", " ").replace("–", " ").replace("’", "'")
-    conn = "wireless" if re.search(r"אלחוט|wireless", n) else "wired" if re.search(r"חוטי|wired", n) else ""
+    conn = "wireless" if re.search(r"אלחוט|wireless|בלוטות|bluetooth", n) else "wired" if re.search(r"חוטי|wired", n) else ""
     plat = set()
     for p, rx in (("ps", r"play ?station(?: ?[345])?|\bps ?[45]\b|פלייסטיישן(?: ?[345])?"), ("xbox", r"xbox(?: series)?(?: ?[xs]\b(?:/s|\|s)?)?|אקסבוקס"),
                   ("switch", r"nintendo(?: switch)?(?: ?2)?|\bswitch ?2\b|נינטנדו(?: סוויץ'?)?(?: ?2)?")):
@@ -596,6 +598,8 @@ def sig(name: str, brand_words=()) -> dict:
     n = re.sub(r"(\d)\s+(mah|gb|tb|hz|mm|w)\b", r"\1\2", n)
     n = re.sub(r"\d+\s*[x×*]\s*\d+(\s*מ.?מ)?", " ", n)              # מידות
     n = re.sub(r"\brz\d\d-?\w[\w-]*", " ", n)                        # מק"ט יצרן
+    # ספרה אחרי שם דגם היא חלק ממנו: Flip 7, Flip Essential 2, Buds 4
+    n = re.sub(r"\b(?!usb|bluetooth|wifi|type|switch|with|and|for|of|the|up|to)([a-z]{2,}) (\d)(?![\w.,]|\s*[x×])", r"\1\2", n)
     toks = re.findall(r"[a-z0-9.]*[a-z0-9]", re.sub(r"[^a-z0-9.\s]", " ", n))
     out = {"hard": set(), "soft": set(), "units": {}, "plat": plat, "kind": _kind(name), "conn": conn,
            "surround": bool(re.search(r"היקפי|surround", n)), "stereo": bool(re.search(r"סטריאו|stereo|3\.5 ?מ", name.lower()))}
@@ -610,7 +614,7 @@ def sig(name: str, brand_words=()) -> dict:
         elif t in _SOFT:
             if t not in ("wireless", "wired"):
                 out["soft"].add(t)
-        elif t.isdigit() and len(t) == 1:
+        elif t.isdigit() and len(t) == 1 or re.fullmatch(r"\d+\.\d+|ip\d\d", t):
             continue                                                  # ספרה בודדת יתומה
         else:
             out["hard"].add(t)
@@ -630,6 +634,9 @@ def compare(a: dict, b: dict) -> str:
         x, y = a["units"].get(u), b["units"].get(u)
         if x and y and not (x & y):
             return ""
+        big = [bool([v for v in z or () if float(v) >= 64]) for z in (x, y)]
+        if u == "gb" and big[0] != big[1]:
+            doubt = True                                              # נפח אחסון כתוב רק בצד אחד — המחיר תלוי בו
         if bool(x) != bool(y) and u in ("gb", "tb", "k", "mah", "pct"):
             doubt = True
     diff = a["hard"] ^ b["hard"]
