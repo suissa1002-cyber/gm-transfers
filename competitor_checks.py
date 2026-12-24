@@ -305,7 +305,7 @@ def store(cid, sid, items):
         _jset(f"cmpc:{cid}:data", d)
 
 
-def ingest(tok, source_id, items, page_url="") -> dict:
+def ingest(tok, source_id, items, page_url="", cut=False) -> dict:
     """מהתוסף."""
     run = run_status(tok)
     if not run or time.time() - run["ts"] > RUN_TTL:
@@ -314,6 +314,13 @@ def ingest(tok, source_id, items, page_url="") -> dict:
     if source_id not in run["expected"] or not any(s["id"] == source_id for s in (get(cid) or {}).get("sources", [])):
         raise ValueError("מקור לא מוכר")
     clean = _clean_items(items)
+    if cut:                                        # קריאה חלקית מעדכנת את מה שנקרא ולא מוחקת את השאר
+        old = (_jget(f"cmpc:{cid}:data", {}).get(source_id) or {}).get("items", [])
+        new = {i["url"] or i["name"] for i in clean}
+        if clean:
+            store(cid, source_id, clean + [i for i in old if (i["url"] or i["name"]) not in new])
+        _mark(tok, source_id, {"n": len(clean), "error": f"האתר הגביל את הקריאה, נקראו {len(clean)} מוצרים. לנסות שוב בעוד שעה"})
+        return {"ok": True, "n": len(clean)}
     if clean:
         store(cid, source_id, clean)
         _mark(tok, source_id, {"n": len(clean)})

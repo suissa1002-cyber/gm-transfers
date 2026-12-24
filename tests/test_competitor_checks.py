@@ -63,6 +63,9 @@ except ValueError: pass
 C.ingest(run["token"], ext["id"], [], "https://www.ivory.co.il/catalog.php?act=all_az&q=x")   # "אין תוצאות" מפורש
 assert C.results(a["id"])["fresh"][ext["id"]]["n"] == 0
 C.ingest(run["token"], ext["id"], [{"name": "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "price": 429, "sale": 245, "url": "https://ksp.co.il/web/item/9"}])
+C.ingest(run["token"], ext["id"], [{"name": "Razer Q9", "price": 5, "url": "https://ksp.co.il/web/item/7"}], "", True)      # קריאה שנקטעה
+assert len(json.loads(ST[f"cmpc:{a['id']}:data"])[ext["id"]]["items"]) == 2 and C.run_status(run["token"])["got"][ext["id"]]["error"]
+C.ingest(run["token"], ext["id"], [{"name": "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "price": 429, "sale": 245, "url": "https://ksp.co.il/web/item/9"}])
 print("✅ סנכרון של בדיקה אחת בלבד, Anker לא מושפע")
 
 # חנות מדומה

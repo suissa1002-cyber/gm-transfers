@@ -59,8 +59,8 @@ function modal(h){ $('#box').innerHTML=h; $('#ov').style.display='flex'; const f
 function closeM(){ $('#ov').style.display='none'; }
 $('#ov').addEventListener('mousedown',e=>{ if(e.target.id==='ov') closeM(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') closeM(); });
 
-/* ── תוסף ── KSP, מחסני חשמל ואייבורי נקראים רק דרכו. מ-1.2.1 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
-const NEED='1.2.1', vn=x=>String(x||'0').split('.').reduce((a,n)=>a*1000+(+n||0),0);
+/* ── תוסף ── KSP, מחסני חשמל ואייבורי נקראים רק דרכו. מ-1.2.2 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
+const NEED='1.2.2', vn=x=>String(x||'0').split('.').reduce((a,n)=>a*1000+(+n||0),0);
 const extV=()=>document.documentElement.dataset.gmPriceExt, extOk=()=>vn(extV())>=vn(NEED);
 function extNote(){ if(extOk()) return '';
   const dl='<a href="/static/gm-price-ext.zip">להוריד את התוסף</a>';
@@ -165,7 +165,7 @@ async function sync(){
   try{ const run=await api(`checks/${cid}/run`,'POST'); const skip=!extOk();
     RUN={got:{}}; if(skip) ext.forEach(s=>RUN.got[s.id]={error:'צריך את התוסף'}); draw();
     if(run.ext.length&&!skip) window.postMessage({type:'gm-cmp-start',token:run.token,api:run.api,sources:run.ext},'*');
-    const t0=Date.now(), max=120000+Math.max(1,Math.ceil(run.ext.length/3))*310000;
+    const t0=Date.now(), max=120000+Math.max(1,...Object.values(run.ext.reduce((a,s)=>(a[s.chain]=(a[s.chain]||0)+1,a),{})))*310000;
     const poll=async()=>{ let st={}; try{ st=await api('checks-run/'+run.token); }catch(e){}
       Object.assign(RUN.got,st.got||{}); RUN.err=st.ours_error; if($('#prog')) $('#prog').innerHTML=prog();
       const done=(st.ours||st.ours_error)&&run.sources.every(s=>RUN.got[s.id]);

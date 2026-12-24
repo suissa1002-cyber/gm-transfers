@@ -19,7 +19,11 @@ async function pump() {
     const j = await jobs(), q = (await chrome.storage.session.get("queue")).queue || [];
     for (const [id, x] of Object.entries(j)) if (Date.now() - x.started > TIMEOUT_MS + 30000) delete j[id];
     while (q.length && Object.keys(j).length < MAX_TABS) {
-      const {url, ...job} = q.shift();
+      // בדיקות לפי יצרן: לשונית אחת בכל רגע לכל רשת, כדי לא להעמיס על האתר
+      const busy = new Set(Object.values(j).map((x) => x.chain));
+      const at = q.findIndex((x) => !x.full || !busy.has(x.chain));
+      if (at < 0) break;
+      const {url, ...job} = q.splice(at, 1)[0];
       const tab = await chrome.tabs.create({url, active: false});
       j[tab.id] = {...job, started: Date.now()};
       await saveJobs(j);                   // לפני הלשונית הבאה — שהדף לא ישאל "יש לי עבודה?" לפני שנרשם
@@ -97,7 +101,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       try {
         const r = await fetch(job.api + "/api/competitors/ingest", {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({token: job.token, source_id: job.source_id, items: msg.items, page_url: msg.page_url})});
+          body: JSON.stringify({token: job.token, source_id: job.source_id, items: msg.items, cut: !!msg.cut, page_url: msg.page_url})});
         res = await r.json();
       } catch (e) { res = {ok: false, error: String(e)}; }
       reply(res);

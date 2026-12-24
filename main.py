@@ -1980,6 +1980,7 @@ class CmpIngestIn(BaseModel):
     token: str
     source_id: str
     items: list
+    cut: bool = False         # האתר הגביל את הקריאה באמצע
     page_url: Optional[str] = ""
 
 
@@ -1988,8 +1989,10 @@ def competitors_ingest(body: CmpIngestIn):
     """נקרא מתוסף ה-Chrome (בלי סיסמה) — מאומת ע"י טוקן ריצה חד-פעמי שהונפק ב-run/start."""
     import competitor_checks as _cc
     if _cc.run_status(body.token):          # בדיקה לפי יצרן — לא נוגעת ב-Anker ולא מפעילה עדכון מחירים
-        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items, body.page_url or "")
+        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items, body.page_url or "", body.cut)
     import competitor_prices as _cp
+    if body.cut or not body.items:         # קריאה ריקה/חלקית הייתה מוחקת את מחירי הרשת ומשנה מחיר חי בטעות
+        raise HTTPException(400, "האתר לא החזיר את כל המוצרים. הנתונים הקודמים נשמרו והמחירים לא השתנו, לנסות שוב בעוד שעה")
     try:
         r = _cp.ingest(body.token, body.source_id, body.items, body.page_url or "")
     except ValueError as e:

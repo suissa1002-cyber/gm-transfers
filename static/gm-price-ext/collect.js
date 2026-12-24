@@ -10,13 +10,13 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const num = (s) => { const m = String(s || "").replace(/,/g, "").match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
   await sleep(2500);
-  let items = [];
+  let items = [], cut = false;                       // cut = האתר הגביל באמצע; מה שנקרא הוא רק חלק
   try {
     items = job.chain === "ksp" ? await ksp() : job.chain === "ivory" ? ivory() : await payngo();
   } catch (e) { console.warn("gm collect", e); }
   if (!items.length) items = genericDom();
   badge.textContent = `GreenOS: נאספו ${items.length} מוצרים — שולח…`;
-  const res = await chrome.runtime.sendMessage({type: "result", items, page_url: location.href});
+  const res = await chrome.runtime.sendMessage({type: "result", items, cut, page_url: location.href});
   badge.textContent = res && res.ok ? `GreenOS: ✓ ${res.n} מוצרים נקלטו` : `GreenOS: ✗ ${res && (res.detail || res.error) || "שגיאה"}`;
 
   async function ksp() {
@@ -27,8 +27,8 @@
     const out = [];
     for (let p = 1; p <= 40; p++) {
       const r = await fetch(base + (base.includes("?") ? "&" : "?") + "page=" + p, {headers: {Accept: "application/json"}});
-      if (!r.ok) break;
-      let res; try { res = (await r.json()).result || {}; } catch (e) { break; }
+      if (!r.ok) { cut = true; break; }              // 429 = האתר מבקש להאט. עוצרים, לא מנסים שוב
+      let res; try { res = (await r.json()).result || {}; } catch (e) { cut = true; break; }
       const its = res.items || [];
       if (!its.length) break;
       for (const it of its) {
@@ -39,7 +39,7 @@
         out.push({name: it.name, price: it.price, sale, approx: !!sale && k > 1, oos: !!it.outOfStock, url: "https://ksp.co.il/web/item/" + it.uin});
       }
       if (!res.next) break;
-      await sleep(400);
+      await sleep(job.full ? 1800 : 400);
     }
     return out;
   }
