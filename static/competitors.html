@@ -32,7 +32,7 @@ tr.alert td{background:rgba(229,72,77,.06)}.al{color:var(--red);font-size:12px;f
 <body>
 <div id="alBack"><div id="alBox"><h2>🚨 מחירים חריגים</h2><div class="mut">כל פריט: אם ההתאמה נכונה — "המחיר נכון"; אם זה מוצר אחר — "לא תואם" ברשת המתאימה.</div><div id="alList"></div><div class="row" style="justify-content:flex-end"><button onclick="closeAl()">סגור</button></div></div></div>
 <main>
-  <p style="margin:0 0 6px"><a href="/competitors">→ כל הבדיקות</a></p>
+  <nav style="display:flex;gap:16px;align-items:center;margin-bottom:16px"><a href="/" title="חזרה ל-GreenOS" style="background:#1f2440;color:#fff;text-decoration:none;padding:8px 15px;border-radius:10px;font-weight:700">⬅ GreenOS</a><a href="/competitors">כל הבדיקות</a></nav>
   <h1>💲 Anker ו-eufy</h1>
   <p class="sub">המחיר שלנו = הנמוך מבין KSP ומחסני חשמל פחות 1%. אם אף רשת לא מוכרת את המוצר: מחיר המילטון פחות 1%. המלאי מתעדכן לבד מול המילטון כל 15 דקות.</p>
 
@@ -74,7 +74,7 @@ let ST=null;
 function renderExt(){
   const v=document.documentElement.dataset.gmPriceExt;
   const el=document.getElementById('extCard');
-  const NEED='1.2.2';   // גרסת התוסף העדכנית — לעדכן כאן כשמשנים את gm-price-ext
+  const NEED='1.2.3';   // גרסת התוסף העדכנית — לעדכן כאן כשמשנים את gm-price-ext
   const vnum=x=>String(x||'0').split('.').map(n=>+n||0).reduce((a,n)=>a*1000+n,0);
   if(v && vnum(v)<vnum(NEED)){
     const self=vnum(v)>=vnum('1.0.2');   // מגרסה 1.0.2 התוסף יודע לטעון את עצמו מחדש בלחיצה

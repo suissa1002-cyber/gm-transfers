@@ -80,7 +80,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       // תור: עד 3 לשוניות יחד. בדיקה עם כמה יצרנים × כמה רשתות לא פותחת 10 לשוניות בבת אחת
       await lock(async () => {
         const q = (await chrome.storage.session.get("queue")).queue || [];
-        for (const s of msg.sources || []) q.push({url: s.url, token: msg.token, api: msg.api, source_id: s.id, chain: s.chain, full: !!s.full});
+        for (const s of msg.sources || []) q.push({url: s.url, token: msg.token, api: msg.api, source_id: s.id, chain: s.chain, full: !!s.full, pages: s.pages || 0});
         await chrome.storage.session.set({queue: q});
       });
       await pump();
@@ -101,7 +101,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       try {
         const r = await fetch(job.api + "/api/competitors/ingest", {
           method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({token: job.token, source_id: job.source_id, items: msg.items, cut: !!msg.cut, page_url: msg.page_url})});
+          body: JSON.stringify({token: job.token, source_id: job.source_id, items: msg.items, cut: !!msg.cut, empty: !!msg.empty, page_url: msg.page_url})});
         res = await r.json();
       } catch (e) { res = {ok: false, error: String(e)}; }
       reply(res);

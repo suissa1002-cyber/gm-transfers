@@ -10,13 +10,13 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const num = (s) => { const m = String(s || "").replace(/,/g, "").match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
   await sleep(2500);
-  let items = [], cut = false;                       // cut = האתר הגביל באמצע; מה שנקרא הוא רק חלק
+  let items = [], empty = false, cut = false;                       // cut = האתר הגביל באמצע; מה שנקרא הוא רק חלק
   try {
     items = job.chain === "ksp" ? await ksp() : job.chain === "ivory" ? ivory() : await payngo();
   } catch (e) { console.warn("gm collect", e); }
   if (!items.length) items = genericDom();
   badge.textContent = `GreenOS: נאספו ${items.length} מוצרים — שולח…`;
-  const res = await chrome.runtime.sendMessage({type: "result", items, cut, page_url: location.href});
+  const res = await chrome.runtime.sendMessage({type: "result", items, cut, empty: empty && !items.length, page_url: location.href});
   badge.textContent = res && res.ok ? `GreenOS: ✓ ${res.n} מוצרים נקלטו` : `GreenOS: ✗ ${res && (res.detail || res.error) || "שגיאה"}`;
 
   async function ksp() {
@@ -25,12 +25,12 @@
     const q = u.searchParams.get("q") || u.searchParams.get("search");
     const base = cat ? `/m_action/api/category/${cat}` : `/m_action/api/category/?search=${encodeURIComponent(q || "")}`;
     const out = [];
-    for (let p = 1; p <= 40; p++) {
+    for (let p = 1; p <= (job.pages || 40); p++) {
       const r = await fetch(base + (base.includes("?") ? "&" : "?") + "page=" + p, {headers: {Accept: "application/json"}});
       if (!r.ok) { cut = true; break; }              // 429 = האתר מבקש להאט. עוצרים, לא מנסים שוב
       let res; try { res = (await r.json()).result || {}; } catch (e) { cut = true; break; }
       const its = res.items || [];
-      if (!its.length) break;
+      if (!its.length) { empty = p === 1; break; }
       for (const it of its) {
         // price = המחיר הרגיל. מחיר המבצע מופיע רק בפריסת התשלומים (תשלום × מספר תשלומים; ביותר מאחד — מעוגל)
         const pay = it.payments || {}, k = pay.max_num_payments_wo_interest || 1;
@@ -80,15 +80,16 @@
       const total = () => { const m = (((root() || document).querySelector(".fs-pagination-progress-wrapper") || {}).textContent || "").match(/(\d+)\D+(\d+)/); return m ? +m[2] : 0; };
       for (let i = 0; i < 10 && cards().length && !total(); i++) await sleep(500);
       const u = new URL(location.href), n = cards().length;
-      if (n && total() > n && !u.searchParams.has("page")) {
+      if (n && !job.pages && total() > n && !u.searchParams.has("page")) {
         u.searchParams.set("page", String(Math.min(20, Math.ceil(total() / n))));
         location.replace(u.href);
         await new Promise(() => {});                 // הדף נטען מחדש והאיסוף ממשיך שם
       }
-      for (let i = 0; i < 60 && cards().length < Math.min(total(), 20 * 24); i++) await sleep(1000);
+      for (let i = 0; !job.pages && i < 60 && cards().length < Math.min(total(), 20 * 24); i++) await sleep(1000);
     }
+    if (!cards().length && root()) empty = /\b0 results|no results|לא נמצאו|אין תוצאות/i.test(root().textContent + document.body.innerText);
     let prev = -1, still = 0;                        // גלילה עד שלא נטענים עוד מוצרים
-    for (let i = 0; i < 60 && still < 3; i++) {
+    for (let i = 0; i < (job.pages ? 2 : 60) && still < 3; i++) {
       still = cards().length === prev ? still + 1 : 0;
       prev = cards().length; window.scrollTo(0, 0); window.scrollTo(0, document.body.scrollHeight); await sleep(1200);
     }

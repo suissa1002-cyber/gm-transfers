@@ -47,6 +47,8 @@ CHAINS = {
               "search": "https://www.ivory.co.il/catalog.php?act=cat&q={q}"},
 }
 MAX_PAGES = 15
+MAX_PRODUCTS = 20     # מוצרים שנבחרו אחד אחד: חיפוש לכל מוצר בכל רשת
+PRODUCT_PAGES = 2     # חיפוש של דגם מסוים — התוצאות הראשונות מספיקות
 RUN_TTL = 3600
 _LOCK = threading.RLock()
 
@@ -123,28 +125,45 @@ def _clean_sources(lst, brands) -> list:
         sid = str(s.get("id") or "")
         if not re.fullmatch(r"[\w-]{1,40}", sid) or any(x["id"] == sid for x in out):
             sid = f"{chain}-{secrets.token_hex(3)}"
-        out.append({"id": sid, "chain": chain, "url": url,
+        pid = str(s.get("pid") or "")
+        out.append({"id": sid, "chain": chain, "url": url, **({"pid": int(pid)} if pid.isdigit() else {}),
                     "label": (str(s.get("label") or "").strip() or ch[chain]["name"])[:60]})
     return out
 
 
-def default_sources(brands: list, chain_ids: list) -> list:
+def default_sources(brands: list, chain_ids: list, products=()) -> list:
     out, ch = [], chains()
     for c in chain_ids:
         tpl = (ch.get(c) or {}).get("search")
         for b in brands if tpl else []:
             out.append({"chain": c, "label": f"{ch[c]['name']} · {b['name']}",
                         "url": tpl.format(q=quote(b["name"].lower()))})
+        for p in products if tpl else []:
+            out.append({"chain": c, "label": f"{ch[c]['name']} · {p['q']}", "pid": p["id"],
+                        "url": tpl.format(q=quote(p["q"]))})
     return out
 
 
-def save(cid, name, brands, sources, by="") -> dict:
+def clean_products(lst) -> list:
+    out = {}
+    for p in lst or []:
+        if str(p.get("id") or "").isdigit():
+            name = str(p.get("name") or "")[:200]
+            out[int(p["id"])] = {"id": int(p["id"]), "name": name, "brand": str(p.get("brand") or "")[:60],
+                                 "q": (str(p.get("q") or "").strip() or search_text(name, p.get("brand")))[:100]}
+    if len(out) > MAX_PRODUCTS:
+        raise ValueError(f"אפשר לבחור עד {MAX_PRODUCTS} מוצרים בבדיקה אחת")
+    return list(out.values())
+
+
+def save(cid, name, brands, sources, by="", products=()) -> dict:
     name = (name or "").strip()[:60]
     brands = [{"id": int(b["id"]), "name": str(b["name"])[:60]} for b in brands or [] if b.get("id")]
     if not name:
         raise ValueError("חסר שם לבדיקה")
-    if not brands:
-        raise ValueError("צריך לבחור לפחות יצרן אחד")
+    products = clean_products(products)
+    if not brands and not products:
+        raise ValueError("צריך לבחור לפחות יצרן אחד או מוצר אחד")
     src = _clean_sources(sources, brands)
     if not src:
         raise ValueError("צריך לפחות מקור סריקה אחד")
@@ -154,7 +173,7 @@ def save(cid, name, brands, sources, by="") -> dict:
             raise ValueError("הבדיקה לא נמצאה")
         cid = cid or secrets.token_hex(4)
         c = {**(old or {"created_at": time.time(), "created_by": by}), "id": cid, "name": name,
-             "brands": brands, "sources": src, "updated_at": time.time(), "updated_by": by}
+             "brands": brands, "products": products, "sources": src, "updated_at": time.time(), "updated_by": by}
         _jset(f"cmpc:{cid}", c, by)
         if cid not in ids():
             _jset("cmpc_ids", ids() + [cid], by)
@@ -192,32 +211,78 @@ def _f(v):
         return None
 
 
+_FIELDS = ("id,name,type,price,regular_price,sale_price,date_on_sale_to,stock_status,sku,permalink,"
+           "catalog_visibility,brands,status")
+
+
+def _products(**params) -> list:
+    base, auth = _wc()
+    r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=60,
+                     params={"status": "publish", "_fields": _FIELDS, **params})
+    r.raise_for_status()
+    # external = מוצר צל של זאפ, לא מוצר שלנו להשוואה
+    return r.json()
+
+
+def _ours_row(p, brand="") -> dict:
+    brand = brand or _html.unescape(((p.get("brands") or [{}])[0] or {}).get("name") or "")
+    return {"id": p["id"], "name": _html.unescape(p["name"]), "type": p["type"],
+            "price": _f(p["price"]), "regular": _f(p["regular_price"]),
+            "sale": _f(p["sale_price"]), "until": (p.get("date_on_sale_to") or "")[:10],
+            "stock": p["stock_status"] == "instock", "sku": p.get("sku") or "",
+            "url": p["permalink"], "brand": brand}
+
+
+def search_ours(q: str) -> list:
+    """חיפוש מוצר באתר שלנו לפי שם או מספר מוצר, לבחירה בבדיקה."""
+    q = (q or "").strip()[:80]
+    if len(q) < 2:
+        return []
+    js = _products(include=q, per_page=5) if q.isdigit() and len(q) >= 4 else []
+    js = js or _products(search=q, per_page=30)
+    out = [_ours_row(p) for p in js if p["type"] in ("simple", "variable")]
+    return [{**{k: x[k] for k in ("id", "name", "price", "stock", "brand")}, "q": search_text(x["name"], x["brand"])}
+            for x in out[:20]]
+
+
+_QDROP = {"fps", "moba", "dpi", "rgb", "thx", "hyperclear", "esports", "for", "with", "and", "the", "chroma", "bluetooth",
+          "usb", "hd", "led", "tws", "enc", "anc", "to", "of", "type", "wifi", "hz", "mah"}
+
+
+def search_text(name: str, brand="") -> str:
+    """מה לחפש אצל הרשתות: יצרן + שם הדגם באנגלית, בלי מילות תיאור."""
+    toks, out = re.findall(r"[A-Za-z0-9][A-Za-z0-9.+'-]*", (name or "").replace("é", "e")), []
+    for t in toks:
+        t = t.strip(".-'").lower()
+        if not t or t in _QDROP or t in out or re.fullmatch(r"\d{4,}|\d+(?:hz|mah|mm|w|dpi|k)", t):
+            continue
+        out.append(t)
+    bw = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", brand or "")]
+    if not [t for t in out if t not in bw]:                            # שם בעברית בלבד
+        return " ".join((name or "").split()[:5])
+    return " ".join(([] if any(w in out for w in bw) else bw) + out[:7])
+
+
 def refresh_ours(cid) -> list:
     c = get(cid)
-    base, auth = _wc()
     out, seen = [], set()
+
+    def add(js, brand=""):
+        for p in js:
+            if p["id"] not in seen and p["type"] in ("simple", "variable"):
+                seen.add(p["id"])
+                out.append(_ours_row(p, brand))
     for b in c["brands"]:
         page = 1
         while page <= 20:
-            r = requests.get(f"{base}/wp-json/wc/v3/products", auth=auth, timeout=60, params={
-                "brand": b["id"], "status": "publish", "per_page": 100, "page": page, "orderby": "id",
-                "_fields": "id,name,type,price,regular_price,sale_price,date_on_sale_to,stock_status,sku,"
-                           "permalink,catalog_visibility"})
-            r.raise_for_status()
-            js = r.json()
-            for p in js:
-                # external = מוצר צל של זאפ, לא מוצר שלנו להשוואה
-                if p["id"] in seen or p["type"] not in ("simple", "variable"):
-                    continue
-                seen.add(p["id"])
-                out.append({"id": p["id"], "name": _html.unescape(p["name"]), "type": p["type"],
-                            "price": _f(p["price"]), "regular": _f(p["regular_price"]),
-                            "sale": _f(p["sale_price"]), "until": (p.get("date_on_sale_to") or "")[:10],
-                            "stock": p["stock_status"] == "instock", "sku": p.get("sku") or "",
-                            "url": p["permalink"], "brand": b["name"]})
+            js = _products(brand=b["id"], per_page=100, page=page, orderby="id")
+            add(js, b["name"])
             if len(js) < 100:
                 break
             page += 1
+    want = [str(p["id"]) for p in c.get("products") or []]
+    if want:
+        add(_products(include=",".join(want), per_page=100))
     _jset(f"cmpc:{cid}:ours", {"ts": time.time(), "items": out})
     return out
 
@@ -237,7 +302,7 @@ def start_run(cid, by="", chain="") -> dict:
     _jset(f"cmpc_run:{tok}", {"ts": time.time(), "by": by, "check": cid,
                               "expected": [s["id"] for s in src], "got": {}, "ours": False})
     threading.Thread(target=_server_run, args=(tok, cid, srv), daemon=True).start()
-    return {"token": tok, "sources": src, "ext": [{**s, "full": True} for s in ext]}
+    return {"token": tok, "sources": src, "ext": [{**s, "full": True, "pages": PRODUCT_PAGES if s.get("pid") else 0} for s in ext]}
 
 
 def run_status(tok) -> dict | None:
@@ -267,7 +332,7 @@ def _server_run(tok, cid, srv):
             _jset(f"cmpc_run:{tok}", run)
     for s in srv:
         try:
-            items, note = scan_url(s["url"])
+            items, note = scan_url(s["url"], PRODUCT_PAGES if s.get("pid") else MAX_PAGES)
             if items:
                 store(cid, s["id"], items)
                 _mark(tok, s["id"], {"n": len(items), "note": note})
@@ -308,7 +373,7 @@ def store(cid, sid, items):
         _jset(f"cmpc:{cid}:data", d)
 
 
-def ingest(tok, source_id, items, page_url="", cut=False) -> dict:
+def ingest(tok, source_id, items, page_url="", cut=False, empty=False) -> dict:
     """מהתוסף."""
     run = run_status(tok)
     if not run or time.time() - run["ts"] > RUN_TTL:
@@ -327,6 +392,9 @@ def ingest(tok, source_id, items, page_url="", cut=False) -> dict:
     if clean:
         store(cid, source_id, clean)
         _mark(tok, source_id, {"n": len(clean)})
+    elif not items and empty:                      # הרשת ענתה במפורש שאין תוצאות לחיפוש
+        store(cid, source_id, [])
+        _mark(tok, source_id, {"n": 0, "note": "אין תוצאות"})
     elif not items and re.search(r"^https://www\.ivory\.co\.il/.*[?&]act=all_az", page_url or ""):
         store(cid, source_id, [])                  # אייבורי מפנה לדף הזה כשאין אף תוצאה — הרשת לא מוכרת את המותג
         _mark(tok, source_id, {"n": 0, "note": "לא נמכר שם"})
@@ -485,7 +553,7 @@ _NOISE = {"gaming", "gamer", "headset", "headphones", "earbuds", "mouse", "keybo
           "optical", "esports", "fps", "moba", "hi", "fi", "anc", "enc", "bluetooth", "bt", "pc", "mac", "mecha", "membrane",
           "switch", "switches", "sound", "surround", "tws", "wifi", "led", "type", "israel", "official", "new", "surface",
           "black", "white", "red", "blue", "green", "pink", "purple", "gray", "grey", "silver", "gold", "yellow", "orange",
-          "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
+          "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "sm", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
 # מאפיין שלפעמים רק צד אחד כותב → "לבדיקה", לא התאמה ודאית ולא פסילה
 _SOFT = {"chroma", "usb", "multiplatform", "wireless", "wired", "fade", "tenkeyless60"}
 _UNIT = re.compile(r"^(\d+(?:\.\d+)?)(mah|w|k|hz|khz|mm|ml|inch|gb|tb|pct)$")
@@ -565,6 +633,9 @@ def compare(a: dict, b: dict) -> str:
         if bool(x) != bool(y) and u in ("gb", "tb", "k", "mah", "pct"):
             doubt = True
     diff = a["hard"] ^ b["hard"]
+    code = {t for t in diff if re.fullmatch(r"[a-z]{1,4}\d{3,}[a-z0-9]*", t)}
+    if code and len(a["hard"] & b["hard"]) >= 2 and not (code & a["hard"] and code & b["hard"]):
+        diff, doubt = diff - code, True                               # רק צד אחד כתב קוד יצרן (SM-S948B)
     if diff & _VARIANT or any(re.fullmatch(r"v\d+|.*\d.*", t) for t in diff):
         return ""                                                     # וריאנט/מספר דגם שונה = מוצר אחר
     if diff:
@@ -606,7 +677,7 @@ def results(cid) -> dict:
         raise ValueError("הבדיקה לא נמצאה")
     ch, data, ovr = chains(), _jget(f"cmpc:{cid}:data", {}), overrides(cid)
     ours, plan = _jget(f"cmpc:{cid}:ours", {"ts": 0, "items": []}), _jget(f"cmpc:{cid}:plan", {})
-    words = [b["name"] for b in c["brands"]]
+    words = [b["name"] for b in c["brands"]] + [p["brand"] for p in c.get("products") or [] if p.get("brand")]
     by_chain, fresh, scanned = {}, {}, set()
     for s in c["sources"]:
         d = data.get(s["id"])
@@ -656,7 +727,7 @@ def summary(c) -> dict:
     """כרטיס בעמוד הראשי."""
     r = results(c["id"])
     ts = [v["ts"] for v in r["fresh"].values()]
-    return {"id": c["id"], "name": c["name"], "brands": [b["name"] for b in c["brands"]],
+    return {"id": c["id"], "name": c["name"], "brands": [b["name"] for b in c["brands"]], "picked": len(c.get("products") or []),
             "chains": [v["name"] for v in r["chains"].values()], "products": len(r["rows"]),
             "last": max(ts) if ts else 0, "synced": len(ts), "sources": len(c["sources"]),
             "expensive": sum(1 for x in r["rows"] if (x["gap"] or 0) > 0.5),

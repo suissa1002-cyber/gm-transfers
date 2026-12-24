@@ -1752,10 +1752,23 @@ def cmp_brands(x_admin_key: Optional[str] = Header(None)):
     return {"brands": sorted(({"id": b["id"], "name": b["name"]} for b in _wc_brands()), key=lambda b: b["name"].lower())}
 
 
+@app.get("/api/competitors/products")
+def cmp_products(q: str, x_admin_key: Optional[str] = Header(None)):
+    """חיפוש מוצר שלנו לבחירה בבדיקה."""
+    _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    try:
+        return {"products": _cc.search_ours(q)}
+    except Exception as e:  # noqa: BLE001
+        logger.warning("cmp products %s: %s", q, e)
+        raise HTTPException(502, "החיפוש באתר לא הגיב, לנסות שוב")
+
+
 class CmpCheckIn(BaseModel):
     id: Optional[str] = None
     name: str
-    brands: list
+    brands: list = []
+    products: list = []       # [{id, name, brand, q}] — מוצרים שנבחרו אחד אחד
     chains: list = []
     sources: Optional[list] = None
     sites: list = []          # [{name, url}] — אתרים שלא ברשימה
@@ -1767,13 +1780,14 @@ def cmp_check_save(body: CmpCheckIn, x_admin_key: Optional[str] = Header(None)):
     import competitor_checks as _cc
 
     def go():
-        src = body.sources if body.sources is not None else _cc.default_sources(body.brands, body.chains)
+        prods = _cc.clean_products(body.products)
+        src = body.sources if body.sources is not None else _cc.default_sources(body.brands, body.chains, prods)
         for x in body.sites:
             url = str(x.get("url") or "").strip()
             if not _cc._host_ok(url):
                 raise ValueError(f"כתובת לא תקינה: {url[:80]}")
             src.append({"chain": _cc.add_chain(x.get("name"), url, by), "url": url, "label": x.get("name") or ""})
-        return _cc.save(body.id, body.name, body.brands, src, by)
+        return _cc.save(body.id, body.name, body.brands, src, by, prods)
     return _cmp_try(go)
 
 
@@ -1981,6 +1995,7 @@ class CmpIngestIn(BaseModel):
     source_id: str
     items: list
     cut: bool = False         # האתר הגביל את הקריאה באמצע
+    empty: bool = False       # האתר ענה במפורש שאין תוצאות
     page_url: Optional[str] = ""
 
 
@@ -1989,7 +2004,7 @@ def competitors_ingest(body: CmpIngestIn):
     """נקרא מתוסף ה-Chrome (בלי סיסמה) — מאומת ע"י טוקן ריצה חד-פעמי שהונפק ב-run/start."""
     import competitor_checks as _cc
     if _cc.run_status(body.token):          # בדיקה לפי יצרן — לא נוגעת ב-Anker ולא מפעילה עדכון מחירים
-        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items, body.page_url or "", body.cut)
+        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items, body.page_url or "", body.cut, body.empty)
     import competitor_prices as _cp
     if body.cut or not body.items:         # קריאה ריקה/חלקית הייתה מוחקת את מחירי הרשת ומשנה מחיר חי בטעות
         raise HTTPException(400, "האתר לא החזיר את כל המוצרים. הנתונים הקודמים נשמרו והמחירים לא השתנו, לנסות שוב בעוד שעה")

@@ -28,6 +28,8 @@ CASES = [
     ("אוזניות Corsair HS55", 'אוזניות גיימינג חוטיות 3.5 מ"מ HS55 Corsair', "match"),
     ("אוזניות גיימינג איכותיות עם סאונד היקפי - Corsair HS55", 'אוזניות גיימינג חוטיות 3.5 מ"מ HS55 Corsair', "check"),
     ("בקר אלחוטי Turtle Beach Rematch תואם Nintendo Switch 2 - עיצובי Super Mario", "בקר אלחוטי לקונסולה Nintendo Switch 2 צבע שחור Turtle Beach Rematch", ""),
+    ("Samsung Galaxy S26 Ultra 256GB", "טלפון סלולרי Samsung Galaxy S26 Ultra SM-S948B 12GB/256GB", "check"),
+    ("משטח לעכבר Corsair MM100", "משטח לעכבר Corsair MM300", ""),
     ("עכבר Razer Cobra", "משטח Razer Cobra", ""),
 ]
 for a, b, w in CASES:
@@ -85,7 +87,9 @@ class R:
     def json(s): return json.loads(json.dumps(s.j))
     def raise_for_status(s): pass
 def get(u, **k):
-    if u.endswith("/products"): return R(list(STORE.values()))
+    if u.endswith("/products"):
+        inc = (k.get("params") or {}).get("include")
+        return R([v for i, v in STORE.items() if not inc or i in str(inc).split(",")])
     if u.endswith("/variations"): return R(list(VAR.values()))
     return R(STORE[u.split("/")[-1]])
 def put(u, json=None, **k):
@@ -114,3 +118,20 @@ C.plan_set(cid, [{"id": 20, "price": 180, "until": until}]); C.apply(cid, [20])
 assert VAR["22"]["price"] == "150" and VAR["21"]["price"] == "180.00"
 C.archive(b["id"]); assert C.ids() == [cid]
 print("✅ הצעה → אישור → ביטול")
+
+# מוצרים שנבחרו אחד אחד
+assert C.search_text("עכבר גיימינג חוטי ארגונומי - Razer Basilisk V3", "Razer") == "razer basilisk v3"
+assert C.search_text("קל משקל, ביצועים ל FPS ו־Corsair Katar Pro - MOBA", "Corsair") == "corsair katar pro"
+pr = C.clean_products([{"id": 20, "name": "עכבר Razer Zed1", "brand": "Razer"}, {"id": 20, "name": "כפול"}])
+assert len(pr) == 1
+src = C.default_sources([], ["ksp", "bug"], [{"id": 20, "name": "עכבר Razer Zed1", "brand": "Razer", "q": "razer zed1"}])
+c = C.save(None, "מוצר אחד", [], src, "אודי", [{"id": 20, "name": "עכבר Razer Zed1", "brand": "Razer"}])
+assert [s["pid"] for s in c["sources"]] == [20, 20]
+r = C.start_run(c["id"]); assert r["ext"][0]["pages"] == C.PRODUCT_PAGES
+C.refresh_ours(c["id"])
+C.ingest(r["token"], r["ext"][0]["id"], [], "", False, True)
+o = C.results(c["id"]); assert [x["id"] for x in o["rows"]] == [20] and o["rows"][0]["chains"]["ksp"]["state"] == "none"
+for bad in ([], [{"id": i, "name": "x"} for i in range(1, 30)]):
+    try: C.save(None, "x", [], src, "", bad); assert 0
+    except ValueError: pass
+print("✅ בחירת מוצרים")
