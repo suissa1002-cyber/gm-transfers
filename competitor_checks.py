@@ -754,7 +754,8 @@ def _until_ok(until) -> str:
 
 
 def plan_set(cid, items: list, by="") -> dict:
-    """items=[{id, price, until}] → ממתין לאישור. price ריק = הסרה מההצעה."""
+    """items=[{id, price, until, mode, rule}] → ממתין לאישור. price ריק = הסרה מההצעה.
+    mode: sale = מחיר מבצע עד תאריך (חייב להיות נמוך מהיום) · price = מחיר רגיל חדש, גם גבוה מהיום."""
     ours = {str(p["id"]): p for p in _jget(f"cmpc:{cid}:ours", {"items": []})["items"]}
     with _LOCK:
         plan = _jget(f"cmpc:{cid}:plan", {})
@@ -762,15 +763,23 @@ def plan_set(cid, items: list, by="") -> dict:
             k = str(it.get("id"))
             if it.get("price") in (None, ""):
                 if (plan.get(k) or {}).get("status") == "pending":
-                    plan.pop(k)
+                    last = plan.pop(k).get("last")
+                    if last:                                          # היה שם עדכון חי — חוזר, כדי שאפשר יהיה לבטל אותו
+                        plan[k] = last
                 continue
             p, price = ours.get(k), _f(it["price"])
             if not p or not price:
                 raise ValueError("מוצר או מחיר לא תקינים")
-            if p["price"] and price >= p["price"]:
+            mode = "price" if it.get("mode") == "price" else "sale"
+            if mode == "price" and p["price"] and price == p["price"]:
+                raise ValueError(f"{p['name'][:50]}: זה כבר המחיר היום")
+            if mode == "sale" and p["price"] and price >= p["price"]:
                 raise ValueError(f"{p['name'][:50]}: המחיר המוצע לא נמוך מהמחיר היום (₪{p['price']:g})")
-            plan[k] = {"price": round(price, 2), "until": _until_ok(it.get("until")), "status": "pending",
-                       "was": p["price"], "by": by, "at": time.time()}
+            old = plan.get(k) or {}
+            last = {x: v for x, v in old.items() if x != "last"} if old.get("status") in ("live", "partial") else old.get("last")
+            plan[k] = {"price": round(price, 2), "until": _until_ok(it.get("until")) if mode == "sale" else "",
+                       "mode": mode, "rule": str(it.get("rule") or "")[:120], "status": "pending",
+                       "was": p["price"], "by": by, "at": time.time(), **({"last": last} if last else {})}
         _jset(f"cmpc:{cid}:plan", plan, by)
     return plan
 
@@ -782,9 +791,14 @@ def _sale_body(node, price, until):
     return {"sale_price": f"{price:.2f}", "date_on_sale_from": "", "date_on_sale_to": f"{until}T23:59:59"}
 
 
+def _price_body(price):
+    return {"regular_price": f"{price:.2f}", "sale_price": "", "date_on_sale_from": "", "date_on_sale_to": ""}
+
+
 def apply(cid, wc_ids: list, by="") -> list:
     """מעדכן באתר **רק** שורות שממתינות לאישור ונבחרו. שומר את הערכים הקודמים לביטול.
-    מוצר עם וריאציות: כל הווריאציות שהמחיר הרגיל שלהן גבוה ממחיר המבצע; וריאציה שכבר זולה יותר לא נוגעים בה."""
+    מעדכנים רק את המחיר שהוצג במסך (was): וריאציה במחיר אחר — למשל נפח גדול יותר — לא משתנה.
+    אם המחיר באתר השתנה מאז הסנכרון, לא נוגעים."""
     base, auth = _wc()
     done = []
     for wid in wc_ids:
@@ -799,31 +813,38 @@ def apply(cid, wc_ids: list, by="") -> list:
             _jset(f"cmpc:{cid}:plan", plan, by)
         prev, err, n = [], "", 0
         try:
-            until = _until_ok(row["until"])
+            mode, other = row.get("mode") or "sale", 0
+            until = _until_ok(row["until"]) if mode == "sale" else ""
             u = f"{base}/wp-json/wc/v3/products/{k}"
             r = requests.get(u, auth=auth, timeout=45)
             r.raise_for_status()
             p = r.json()
+            if any(m.get("key") == "_supplier" and m.get("value") == "hamilton" for m in p.get("meta_data") or []):
+                raise ValueError("המחיר של המוצר הזה מתעדכן לבד מול המילטון, ולכן אי אפשר לקבוע אותו כאן")
             nodes = [(u, p)]
             if p["type"] == "variable":
                 v = requests.get(f"{u}/variations", auth=auth, timeout=60, params={"per_page": 100})
                 v.raise_for_status()
                 nodes = [(f"{u}/variations/{x['id']}", x) for x in v.json()]
             for nu, node in nodes:
-                body = _sale_body(node, row["price"], until)
                 cur = _f(node.get("price"))
-                if not body or (cur and cur < row["price"]):
+                if not cur or not row.get("was") or abs(cur - row["was"]) > 0.01:
+                    other += 1 if cur else 0
+                    continue
+                body = _sale_body(node, row["price"], until) if mode == "sale" else _price_body(row["price"])
+                if not body:
                     continue
                 w = requests.put(nu, auth=auth, timeout=45, json=body)
                 w.raise_for_status()
-                prev.append({"url": nu, "sale_price": node.get("sale_price") or "",
+                prev.append({"url": nu, **({"regular_price": node.get("regular_price") or ""} if mode == "price" else {}),
+                             "sale_price": node.get("sale_price") or "",
                              "date_on_sale_from": node.get("date_on_sale_from") or "",
                              "date_on_sale_to": node.get("date_on_sale_to") or ""})
                 n += 1
-                if _f(w.json().get("sale_price")) != row["price"]:
+                if _f(w.json().get("sale_price" if mode == "sale" else "regular_price")) != row["price"]:
                     raise ValueError("האתר לא שמר את המחיר")
             if not n:
-                err = "המחיר באתר כבר נמוך או שווה להצעה"
+                err = "המחיר באתר השתנה מאז הסנכרון. לסנכרן שוב ולנסות" if other else "המחיר באתר כבר נמוך או שווה להצעה"
             else:
                 _sync_zap(int(k))
         except Exception as e:  # noqa: BLE001
@@ -831,18 +852,19 @@ def apply(cid, wc_ids: list, by="") -> list:
             err = str(e) if isinstance(e, ValueError) else "העדכון באתר נכשל"
         with _LOCK:
             plan = _jget(f"cmpc:{cid}:plan", {})
-            row = {**row, "status": "live" if (n and not err) else "pending", "prev": prev,
+            row = {**row, "status": "live" if (n and not err) else "pending", "prev": prev, "other": other if n else 0,
                    "approved_by": by, "approved_at": time.time()}
             if err:
                 row["error"] = err + (f" ({n} וריאציות כבר עודכנו)" if n else "")
                 row["status"] = "partial" if n else "pending"
             else:
                 row.pop("error", None)
+                row.pop("last", None)
             plan[k] = row
             _jset(f"cmpc:{cid}:plan", plan, by)
             lg = _jget(f"cmpc:{cid}:log", [])
             lg.append({"ts": time.time(), "by": by, "id": int(k), "price": row["price"], "until": row["until"],
-                       "was": row.get("was"), "n": n, "error": row.get("error", "")})
+                       "was": row.get("was"), "n": n, "mode": row.get("mode") or "sale", "rule": row.get("rule") or "", "error": row.get("error", "")})
             _jset(f"cmpc:{cid}:log", lg[-300:], by)
         done.append({"id": wid, "ok": not err, "n": n, "error": row.get("error", "")})
     try:
@@ -853,7 +875,7 @@ def apply(cid, wc_ids: list, by="") -> list:
 
 
 def revert(cid, wc_id, by="") -> dict:
-    """מחזיר את מחיר המבצע והתאריכים שהיו לפני האישור."""
+    """מחזיר את המחיר והתאריכים שהיו לפני האישור."""
     _, auth = _wc()
     k = str(int(wc_id))
     plan = _jget(f"cmpc:{cid}:plan", {})
@@ -861,8 +883,8 @@ def revert(cid, wc_id, by="") -> dict:
     if row.get("status") not in ("live", "partial") or not row.get("prev"):
         raise ValueError("אין מה לבטל")
     for x in row["prev"]:
-        r = requests.put(x["url"], auth=auth, timeout=45, json={f: x[f] for f in
-                                                                 ("sale_price", "date_on_sale_from", "date_on_sale_to")})
+        r = requests.put(x["url"], auth=auth, timeout=45, json={f: x[f] for f in (
+            "regular_price", "sale_price", "date_on_sale_from", "date_on_sale_to") if f in x})
         if not r.ok:
             raise ValueError("הביטול באתר נכשל — לנסות שוב")
     _sync_zap(int(k))

@@ -113,14 +113,24 @@ assert not PUTS                                                           # הצ
 assert C.apply(cid, [77])[0]["ok"] is False and not PUTS                  # לא ממתין לאישור
 orig = json.dumps([STORE["10"], VAR], sort_keys=True)
 res = C.apply(cid, [10, 20], "אסי")
-assert all(x["ok"] for x in res) and [x["n"] for x in res] == [1, 2]
+assert all(x["ok"] for x in res) and [x["n"] for x in res] == [1, 1]
 assert STORE["10"]["sale_price"] == "245.00" and STORE["10"]["regular_price"] == "399" and STORE["10"]["date_on_sale_to"] == until + "T23:59:59"
 n = len(PUTS); assert C.apply(cid, [10])[0]["ok"] is False and len(PUTS) == n   # לחיצה כפולה
 C.revert(cid, 10, "אסי"); C.revert(cid, 20, "אסי")
 assert STORE["10"]["price"] == "399" and VAR["21"]["sale_price"] == "250" and VAR["21"]["date_on_sale_to"].startswith("2026-12-30") and VAR["22"]["price"] == "200"
-VAR["22"]["regular_price"] = VAR["22"]["price"] = "150"                   # וריאציה שכבר זולה מההצעה — לא נוגעים
-C.plan_set(cid, [{"id": 20, "price": 180, "until": until}]); C.apply(cid, [20])
-assert VAR["22"]["price"] == "150" and VAR["21"]["price"] == "180.00"
+assert VAR["21"]["price"] == "250"                                        # גרסה במחיר אחר (נפח אחר) — לא נוגעים
+# סנכרון מחיר קבוע: מותר גם לעלות, מחיר רגיל חדש, ביטול מחזיר הכול
+C.plan_set(cid, [{"id": 10, "price": 420, "mode": "price", "rule": "יקר ב-₪21 לפי KSP"}], "אסי")
+assert C.apply(cid, [10], "אסי")[0]["ok"] and STORE["10"]["regular_price"] == "420.00" and STORE["10"]["sale_price"] == ""
+C.plan_set(cid, [{"id": 10, "price": 400, "mode": "price"}]); C.plan_set(cid, [{"id": 10, "price": None}])
+C.revert(cid, 10, "אסי"); assert STORE["10"]["regular_price"] == "399" and STORE["10"]["price"] == "399"   # הביטול שרד הצעה שהוסרה
+C.plan_set(cid, [{"id": 10, "price": 300, "mode": "price"}]); STORE["10"].update(regular_price="350", price="350"); n = len(PUTS)
+x = C.apply(cid, [10])[0]; assert not x["ok"] and "השתנה" in x["error"] and len(PUTS) == n       # המחיר השתנה בינתיים
+STORE["10"]["meta_data"] = [{"key": "_supplier", "value": "hamilton"}]
+C.plan_set(cid, [{"id": 10, "price": 340, "mode": "price"}]); x = C.apply(cid, [10])[0]; assert "המילטון" in x["error"] and len(PUTS) == n
+STORE["10"]["meta_data"] = []
+try: C.plan_set(cid, [{"id": 10, "price": 350, "mode": "price"}]); assert 0
+except ValueError: pass
 C.archive(b["id"]); assert C.ids() == [cid]
 print("✅ הצעה → אישור → ביטול")
 

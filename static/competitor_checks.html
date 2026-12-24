@@ -34,6 +34,7 @@ label.f{display:block;font-weight:600;margin:14px 0 5px}.chips{display:flex;flex
 .opts{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px}.opts button{display:block;width:100%;text-align:right;background:none;border-radius:0;padding:7px 12px}.opts button:hover{background:var(--soft)}
 .cbx{display:flex;gap:8px;align-items:center;padding:5px 0}.note{background:#fff7e6;border:1px solid #f0cf8a;border-radius:10px;padding:10px 14px;margin-bottom:14px}
 #toast{position:fixed;bottom:84px;right:50%;transform:translateX(50%);background:var(--txt);color:#fff;border-radius:10px;padding:10px 18px;display:none;z-index:60}
+@media(max-width:600px){#box td,#box th{padding:8px 4px;font-size:13px}#box .psp{width:74px!important;padding:8px 6px}}
 </style>
 </head>
 <body>
@@ -139,7 +140,7 @@ async function archiveCheck(){ if(!confirm('להסיר את הבדיקה מהר�
 
 /* ── עמוד בדיקה ── */
 const cid=(location.pathname.match(/\/competitors\/c\/([\w-]+)/)||[])[1];
-const T={all:['הכול',r=>true],exp:['אנחנו יקרים',r=>(r.gap||0)>.5],promo:['במבצע אצלם',r=>Object.values(r.chains).some(x=>x.state==='ok'&&x.was)],check:['לבדיקה',r=>r.check],plan:['ממתין לאישור',r=>r.plan&&['pending','partial','applying'].includes(r.plan.status)],live:['מבצעים פעילים',r=>r.plan&&r.plan.status==='live'],none:['לא נמצאו',r=>!Object.values(r.chains).some(x=>['ok','check'].includes(x.state))]};
+const T={all:['הכול',r=>true],exp:['אנחנו יקרים',r=>(r.gap||0)>.5],promo:['במבצע אצלם',r=>Object.values(r.chains).some(x=>x.state==='ok'&&x.was)],check:['לבדיקה',r=>r.check],plan:['ממתין לאישור',r=>r.plan&&['pending','partial','applying'].includes(r.plan.status)],live:['מבצעים פעילים',r=>r.plan&&r.plan.status==='live'&&r.plan.mode!=='price'],synced:['מחיר עודכן',r=>r.plan&&r.plan.status==='live'&&r.plan.mode==='price'],none:['לא נמצאו',r=>!Object.values(r.chains).some(x=>['ok','check'].includes(x.state))]};
 async function load(){ CK=await api('checks/'+cid); draw(); }
 function cell(r,k){ const x=r.chains[k]||{};
   if(x.state==='nodata') return '<span class="mut">עוד לא נסרק</span>';
@@ -151,18 +152,20 @@ function cell(r,k){ const x=r.chains[k]||{};
   if(x.state==='check') return `<span class="tag w">אותו מוצר?</span>${x.cands.slice(0,3).map(y=>`<div style="margin-top:5px">${pr(y)}${ln(y)}${y.url?`<button class="sm" data-id="${r.id}" data-ch="${k}" data-url="${esc(y.url)}" onclick="ovr(+this.dataset.id,this.dataset.ch,this.dataset.url)">כן</button>`:''}</div>`).join('')}<button class="link" onclick="ovr(${r.id},'${k}','none')">אף אחד לא מתאים</button>`;
   return `${pr(x)}${x.until?`<div class="mut">המבצע עד ${dt(x.until)}</div>`:''}${ln(x)}<button class="link" onclick="ovr(${r.id},'${k}',${x.manual?'null':"'none'"})">${x.manual?'חזור לאוטומטי':'לא תואם'}</button>`; }
 function planCell(r){ const p=r.plan; if(!p) return '';
-  if(p.status==='live') return `<div class="tag g">מבצע ${nis(p.price)} עד ${dt(p.until)}</div> <button class="link" onclick="undo(${r.id})">בטל מבצע</button>`;
-  return `<div class="tag w">${p.status==='partial'?'עודכן חלקית':'ממתין לאישור'}: ${nis(p.price)} עד ${dt(p.until)}</div>${p.error?`<div class="bad mut">${esc(p.error)}</div>`:''}${p.status==='partial'?`<button class="link" onclick="undo(${r.id})">החזר את המחיר הקודם</button>`:p.status==='pending'?`<button class="link" onclick="unplan(${r.id})">הסר</button>`:''}`; }
+  const what=p.mode==='price'?nis(p.price):`${nis(p.price)} עד ${dt(p.until)}`, oth=p.other?`<div class="mut">${p.other} גרסאות במחיר אחר לא השתנו</div>`:'';
+  if(p.status==='live'&&p.mode==='price') return `<div class="tag g">המחיר עודכן: ${nis(p.price)}</div> <button class="link" onclick="undo(${r.id})">החזר ל-${nis(p.was)}</button>${p.rule?`<div class="mut">${esc(p.rule)}</div>`:''}${oth}`;
+  if(p.status==='live') return `<div class="tag g">מבצע ${what}</div> <button class="link" onclick="undo(${r.id})">בטל מבצע</button>${oth}`;
+  return `<div class="tag w">${p.status==='partial'?'עודכן חלקית':'ממתין לאישור'}: ${what}</div>${p.error?`<div class="bad mut">${esc(p.error)}</div>`:''}${p.status==='partial'?`<button class="link" onclick="undo(${r.id})">החזר את המחיר הקודם</button>`:p.status==='pending'?`<button class="link" onclick="unplan(${r.id})">הסר</button>`:''}`; }
 function draw(){
   const c=CK.check, ks=Object.keys(CK.chains), rows=CK.rows.filter(T[TAB][1]), last=Math.max(0,...Object.values(CK.fresh).map(x=>x.ts));
   const pend=CK.rows.filter(r=>r.plan&&r.plan.status==='pending'), needExt=c.sources.some(s=>CK.chains[s.chain]&&CK.chains[s.chain].mode==='ext');
   app.innerHTML=`<div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${[...c.brands.map(b=>esc(b.name)),...((c.products||[]).length?[c.products.length===1?'מוצר אחד שנבחר':c.products.length+' מוצרים שנבחרו']:[])].join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync('')" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
   ${needExt?extNote():''}
   <div class="card"><div class="row" style="justify-content:space-between"><span>${last?'סונכרן ':''}${ago(last)}</span></div><div id="prog" class="row mut" style="gap:6px 18px;margin-top:6px">${prog()}</div></div>
-  ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מבצעים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}
+  ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מחירים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}
   <div class="tabs">${Object.entries(T).map(([k,[t,f]])=>`<button class="sm" aria-pressed="${TAB===k}" onclick="TAB='${k}';draw()">${t} (${CK.rows.filter(f).length})</button>`).join('')}</div>
   <div class="card tw" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}<div><button class="link" onclick="sync('${k}')" ${RUN?'disabled':''} aria-label="סנכרן רק את ${esc(CK.chains[k].name)}">סנכרן רק אותה</button></div></th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr><td><input type="checkbox" aria-label="בחר" ${SEL.has(r.id)?'checked':''} ${r.gap>0?'':'disabled'} onchange="this.checked?SEL.add(${r.id}):SEL.delete(${r.id});bar()"></td>
+  ${rows.map(r=>`<tr><td><input type="checkbox" aria-label="בחר" ${SEL.has(r.id)?'checked':''} onchange="this.checked?SEL.add(${r.id}):SEL.delete(${r.id});bar()"></td>
    <td class="n"><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>${r.stock?'':' <span class="bad mut">אזל אצלנו</span>'}${planCell(r)}</td>
    <td><span class="pr">${nis(r.price)}</span>${r.regular&&r.price<r.regular?`<br><s>${nis(r.regular)}</s>`:''}${r.until?`<div class="mut">עד ${dt(r.until)}</div>`:''}</td>
    ${ks.map(k=>`<td class="p">${cell(r,k)}</td>`).join('')}
@@ -174,8 +177,8 @@ function prog(){
   const sum=Object.entries(P).map(([k,L])=>{ const on=RUN&&L.some(s=>RUN.ids.includes(s.id)), got=on?L.map(s=>RUN.got[s.id]).filter(Boolean):[], bad=got.filter(x=>x.error), scanned=L.filter(s=>CK.fresh[s.id]).length;
     return `<span>${on?(got.length<L.length?'⏳':bad.length?'✗':'✓'):''} ${esc(CK.chains[k].name)}: ${on?got.length:scanned} מתוך ${L.length} חיפושים${bad.length?` <span class="bad">(${bad.length} לא נקראו: ${esc(bad[0].error)})</span>`:''}</span>`; }).join('');
   return sum+CK.check.sources.filter(s=>!s.pid).map(s=>{ const g=RUN&&RUN.ids.includes(s.id)?RUN.got:null, f=CK.fresh[s.id], x=g&&g[s.id]; return `<span>${g?(x?(x.error?'✗':'✓'):'⏳'):''} ${esc(s.label)}: ${x&&x.error?`<span class="bad">${esc(x.error)}</span>`:x?x.n+' מוצרים'+(x.note?` (${esc(x.note)})`:''):g?'סורק…':f?f.n+' מוצרים':'עוד לא נסרק'}</span>`; }).join('')+(RUN&&RUN.err?`<span class="bad">${esc(RUN.err)}</span>`:''); }
-function selAll(on){ CK.rows.filter(T[TAB][1]).forEach(r=>{ if(r.gap>0) on?SEL.add(r.id):SEL.delete(r.id); }); draw(); }
-function bar(){ const b=$('#bar'); b.style.display=SEL.size?'block':'none'; b.innerHTML=`<div><b>${SEL.size} מוצרים נבחרו</b><button class="pri" onclick="propose()">הכן מבצע</button><button onclick="SEL.clear();draw()">נקה בחירה</button></div>`; }
+function selAll(on){ CK.rows.filter(T[TAB][1]).forEach(r=>{ on?SEL.add(r.id):SEL.delete(r.id); }); draw(); }
+function bar(){ const b=$('#bar'); b.style.display=SEL.size?'block':'none'; b.innerHTML=`<div><b>${SEL.size===1?'מוצר אחד נבחר':SEL.size+' מוצרים נבחרו'}</b><button class="pri" onclick="priceSync()">סנכרן מחיר</button><button onclick="propose()">הכן מבצע</button><button onclick="SEL.clear();draw()">נקה בחירה</button></div>`; }
 async function ovr(id,ch,v){ try{ await api(`checks/${cid}/override`,'POST',{wc_id:id,chain:ch,value:v}); await load(); }catch(e){ fail(e); } }
 function ovrUrl(id,ch){ const u=prompt('כתובת דף המוצר אצל הרשת, כפי שהיא מופיעה בתוצאות החיפוש שלהם:'); if(u) ovr(id,ch,u.trim()); }
 
@@ -200,7 +203,39 @@ async function sync(only){
 
 /* ── מבצע: הצעה → אישור → אתר ── */
 const iso=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
-function propose(){ const L=CK.rows.filter(r=>SEL.has(r.id)&&r.gap>0), u=L.flatMap(r=>Object.values(r.chains)).map(x=>x.until).filter(Boolean).sort()[0]||'';
+/* ── סנכרון מחיר: לפי רשת, זול/יקר ממנה בשקלים או באחוזים. מה שמוצג בטבלה הוא מה שנכתב לאתר ── */
+let PS;
+function psBase(r,k){ if(k==='low') return r.low?{price:r.low,name:CK.chains[r.low_chain].name}:null; const x=r.chains[k]; return x&&x.state==='ok'?{price:x.price,name:CK.chains[k].name,oos:x.oos,approx:x.approx}:null; }
+function psWhy(r,k){ const x=r.chains[k]||{}; return x.state==='check'||(k==='low'&&r.check)?'צריך קודם לאשר בטבלה שזה אותו מוצר':'לא נמצא שם'; }
+function psCalc(b){ const a=Math.max(0,+PS.amt||0), d=PS.unit==='pct'?b*a/100:a; return PS.dir==='same'?b:PS.dir==='down'?Math.floor(b-d+1e-6):Math.ceil(b+d-1e-6); }
+function priceSync(){ const L=CK.rows.filter(r=>SEL.has(r.id)), ks=Object.keys(CK.chains), n=k=>L.filter(r=>psBase(r,k)).length;
+  PS={L,chain:'low',dir:'down',amt:1,unit:'ils',until:''};
+  const rb=(g,v,t,on,dis)=>`<label class="cbx" style="padding:3px 0"><input type="radio" name="${g}" value="${v}" ${on?'checked':''} ${dis?'disabled':''} onchange="psRead()"> ${t}</label>`;
+  modal(`<h2>סנכרון מחיר ל-${L.length===1?'מוצר אחד':L.length+' מוצרים'}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 24px">
+  <div><label class="f">לפי המחיר של</label>${rb('psc','low','הזול ביותר',true)}${ks.map(k=>rb('psc',k,`${esc(CK.chains[k].name)} <span class="mut">${n(k)?(L.length>1?`נמצא ל-${n(k)} מתוך ${L.length}`:nis(psBase(L[0],k).price)):'לא נמצא'}</span>`,false,!n(k))).join('')}</div>
+  <div><label class="f">המחיר שלנו יהיה</label>${rb('psd','same','אותו מחיר')}${rb('psd','down','זול יותר',true)}${rb('psd','up','יקר יותר')}
+    <div class="row" style="margin-top:6px"><span>ב-</span><input type="number" id="psa" value="1" min="0" step="1" aria-label="בכמה" style="width:85px" oninput="psRead()"><select id="psu" aria-label="יחידה" onchange="psRead()"><option value="ils">₪</option><option value="pct">%</option></select></div></div>
+  <div><label class="f">לכמה זמן</label>${rb('pst','price','מחיר קבוע',true)}${rb('pst','sale','מבצע עד תאריך')}<input type="date" id="psq" min="${iso(new Date())}" aria-label="המבצע עד" onchange="psRead()" style="display:none"></div></div>
+  <div class="tw" style="margin-top:14px"><table><thead><tr><th></th><th>מוצר</th><th>היום אצלנו</th><th>אצל המתחרה</th><th>המחיר החדש</th></tr></thead><tbody id="psb"></tbody></table></div>
+  <p class="mut">אין ב-GreenOS מחירי עלות, ולכן אין אזהרה על מכירה בהפסד. המחיר בקופה לא משתנה.</p>
+  <div class="row"><button class="pri" id="psgo" onclick="psGo(this)"></button><button onclick="closeM()">ביטול</button></div>`); psRead(); }
+function psRead(){ const v=n=>document.querySelector(`[name=${n}]:checked`).value;
+  Object.assign(PS,{chain:v('psc'),dir:v('psd'),mode:v('pst'),amt:$('#psa').value,unit:$('#psu').value,until:$('#psq').value});
+  $('#psa').disabled=$('#psu').disabled=PS.dir==='same'; $('#psq').style.display=PS.mode==='sale'?'':'none';
+  $('#psb').innerHTML=PS.L.map(r=>{ const b=psBase(r,PS.chain); 
+    if(!b) return `<tr><td></td><td>${esc(r.name)}</td><td>${nis(r.price)}</td><td colspan="2" class="mut">${psWhy(r,PS.chain)}</td></tr>`;
+    const p=psCalc(b.price);
+    return `<tr><td><input type="checkbox" class="psk" value="${r.id}" ${b.oos?'':'checked'} aria-label="לעדכן" onchange="psCnt()"></td><td>${esc(r.name)}${r.type==='variable'?'<div class="mut">רק גרסאות שהמחיר שלהן היום '+nis(r.price)+'</div>':''}</td><td>${nis(r.price)}</td><td>${b.approx?'כ-':''}${nis(b.price)}<div class="mut">${esc(b.name)}${b.oos?' · אזל אצלם':''}</div></td><td><input type="number" class="psp" data-id="${r.id}" data-now="${r.price||0}" value="${p}" min="1" aria-label="המחיר החדש" style="width:100px" oninput="psCnt()"><div class="mut" id="psn${r.id}"></div></td></tr>`; }).join(''); psCnt(); }
+function psPick(){ return [...document.querySelectorAll('.psp')].map(i=>{ const id=+i.dataset.id, now=+i.dataset.now, p=+i.value, on=document.querySelector(`.psk[value="${id}"]`).checked;
+    const bad=!(p>=1)?'מחיר לא תקין':p===now?'זה כבר המחיר היום':PS.mode==='sale'&&p>=now?'מבצע חייב להיות נמוך מהמחיר היום':''; return {id,now,p,on,bad}; }); }
+function psCnt(){ const A=psPick(); A.forEach(x=>{ const pc=x.now?Math.round(Math.abs(x.p-x.now)/x.now*100):0; $('#psn'+x.id).innerHTML=x.bad?`<span class="warn">${x.bad}</span>`:`<span class="${x.p<x.now&&pc>=40?'bad':''}">${x.p<x.now?'ירידה':'עלייה'} של ${nis(Math.round(Math.abs(x.p-x.now)*100)/100)} (${pc}%)</span>`; });
+  const n=A.filter(x=>x.on&&!x.bad).length, b=$('#psgo'); b.disabled=!n||(PS.mode==='sale'&&!PS.until); b.textContent=PS.mode==='sale'&&!PS.until?'צריך לבחור תאריך סיום':n===1?'עדכן מחיר אחד באתר':`עדכן ${n} מחירים באתר`; }
+async function psGo(b){ const A=psPick().filter(x=>x.on&&!x.bad), who=PS.chain==='low'?'הזול ביותר':CK.chains[PS.chain].name, off=PS.unit==='pct'?PS.amt+'%':'₪'+PS.amt;
+  const rule=PS.dir==='same'||!+PS.amt?`כמו ${who}`:`${PS.dir==='down'?'זול':'יקר'} ב-${off} לפי ${who}`; b.disabled=true; b.textContent='מעדכן…';
+  try{ await api(`checks/${cid}/plan`,'POST',{items:A.map(x=>({id:x.id,price:x.p,mode:PS.mode,until:PS.until,rule}))}); }catch(e){ fail(e); psCnt(); return; }
+  await applyIds(A.map(x=>x.id),b,PS.mode==='price'?'synced':'live'); SEL.clear(); draw(); }
+function propose(){ const L=CK.rows.filter(r=>SEL.has(r.id)&&r.gap>0); if(!L.length){ toast('במוצרים שנבחרו אנחנו כבר לא יקרים מהמתחרים'); return; } const u=L.flatMap(r=>Object.values(r.chains)).map(x=>x.until).filter(Boolean).sort()[0]||'';
   modal(`<h2>הכנת מבצע ל-${L.length} מוצרים</h2><p class="mut">המחיר ההתחלתי הוא המחיר הזול ביותר שנמצא. אפשר לשנות כל שורה.</p>
   <div class="row"><label>המבצע עד <input type="date" id="pu" min="${iso(new Date())}" value="${u}"></label><label>להוריד עוד <input type="number" id="pd" value="0" min="0" max="50" style="width:70px"> %</label></div>
   <div class="tw" style="margin-top:12px"><table><thead><tr><th>מוצר</th><th>היום</th><th>הזול ביותר</th><th>מחיר מבצע</th></tr></thead><tbody>${L.map(r=>`<tr><td>${esc(r.name)}</td><td>${nis(r.price)}</td><td>${nis(r.low)}<div class="mut">${esc(CK.chains[r.low_chain].name)}</div></td><td><input type="number" class="pp" data-id="${r.id}" data-low="${r.low}" value="${r.low}" min="1" aria-label="מחיר מבצע" style="width:100px"></td></tr>`).join('')}</tbody></table></div>
@@ -210,14 +245,15 @@ async function sendPlan(b){ const until=$('#pu').value; if(!until){ toast('צר�
   try{ await api(`checks/${cid}/plan`,'POST',{items:[...document.querySelectorAll('.pp')].map(i=>({id:+i.dataset.id,price:+i.value,until}))}); SEL.clear(); closeM(); TAB='plan'; await load(); toast('נשמר. המחירים באתר ישתנו רק אחרי אישור.'); }catch(e){ fail(e); b.disabled=false; } }
 async function unplan(id){ try{ await api(`checks/${cid}/plan`,'POST',{items:[{id,price:null}]}); await load(); }catch(e){ fail(e); } }
 function review(){ const L=CK.rows.filter(r=>r.plan&&r.plan.status==='pending');
-  modal(`<h2>אישור מבצעים</h2><p>אחרי האישור המחירים האלה יעלו לאתר, ויחזרו לבד למחיר הרגיל בסוף התאריך.</p><p class="note">אין ב-GreenOS מחירי עלות, ולכן אין כאן אזהרה על מכירה בהפסד. המחיר בקופה לא משתנה.</p>
-  <div class="tw"><table><thead><tr><th></th><th>מוצר</th><th>היום</th><th>במבצע</th><th>עד</th><th>הוכן ע"י</th></tr></thead><tbody>${L.map(r=>`<tr><td><input type="checkbox" class="ap" value="${r.id}" checked aria-label="לאשר" onchange="cnt()"></td><td>${esc(r.name)}${r.type==='variable'?'<div class="mut">כל הצבעים והגרסאות</div>':''}</td><td>${nis(r.price)}</td><td><b>${nis(r.plan.price)}</b>${r.price?`<div class="mut">${Math.round((1-r.plan.price/r.price)*100)}% פחות</div>`:''}</td><td>${dt(r.plan.until)}</td><td>${esc(r.plan.by)}</td></tr>`).join('')}</tbody></table></div>
+  modal(`<h2>אישור מבצעים</h2><p>אחרי האישור המחירים האלה יעלו לאתר. מבצע עם תאריך חוזר לבד למחיר הרגיל.</p><p class="note">אין ב-GreenOS מחירי עלות, ולכן אין כאן אזהרה על מכירה בהפסד. המחיר בקופה לא משתנה.</p>
+  <div class="tw"><table><thead><tr><th></th><th>מוצר</th><th>היום</th><th>במבצע</th><th>עד</th><th>הוכן ע"י</th></tr></thead><tbody>${L.map(r=>`<tr><td><input type="checkbox" class="ap" value="${r.id}" checked aria-label="לאשר" onchange="cnt()"></td><td>${esc(r.name)}${r.type==='variable'?'<div class="mut">רק גרסאות שהמחיר שלהן היום '+nis(r.price)+'</div>':''}</td><td>${nis(r.price)}</td><td><b>${nis(r.plan.price)}</b>${r.price?`<div class="mut">${Math.abs(Math.round((1-r.plan.price/r.price)*100))}% ${r.plan.price<r.price?'פחות':'יותר'}</div>`:''}</td><td>${r.plan.mode==='price'?'קבוע':dt(r.plan.until)}</td><td>${esc(r.plan.by)}</td></tr>`).join('')}</tbody></table></div>
   <div class="row" style="margin-top:16px"><button class="pri" id="apb" onclick="approve(this)"></button><button onclick="closeM()">ביטול</button></div>`); cnt(); }
 function cnt(){ const n=document.querySelectorAll('.ap:checked').length; $('#apb').textContent=`אשר ועדכן ${n} מחירים באתר`; $('#apb').disabled=!n; }
-async function approve(b){ const ids=[...document.querySelectorAll('.ap:checked')].map(x=>+x.value); b.disabled=true; let ok=0,bad=0;
+async function approve(b){ await applyIds([...document.querySelectorAll('.ap:checked')].map(x=>+x.value),b,'live'); }
+async function applyIds(ids,b,tab){ b.disabled=true; let ok=0,bad=0;
   try{ for(let i=0;i<ids.length;i+=5){ b.textContent=`מעדכן ${Math.min(i+5,ids.length)} מתוך ${ids.length}…`; const r=await api(`checks/${cid}/apply`,'POST',{ids:ids.slice(i,i+5)}); r.results.forEach(x=>x.ok?ok++:bad++); } }catch(e){ fail(e); }
-  closeM(); TAB=bad?'plan':'live'; await load().catch(fail); toast(bad?`${ok} עודכנו, ${bad} לא עודכנו. הסיבה מופיעה בשורה.`:`${ok} מבצעים עלו לאתר`); }
-async function undo(id){ if(!confirm('להחזיר באתר את המחיר שהיה לפני המבצע?')) return; try{ await api(`checks/${cid}/revert/${id}`,'POST'); await load(); toast('המחיר הקודם חזר'); }catch(e){ fail(e); } }
+  closeM(); TAB=bad||!ok?'plan':tab; await load().catch(fail); toast(bad?`${ok} עודכנו, ${bad} לא עודכנו. הסיבה מופיעה בשורה.`:ok===1?'מחיר אחד עודכן באתר':`${ok} מחירים עודכנו באתר`); }
+async function undo(id){ if(!confirm('להחזיר באתר את המחיר הקודם?')) return; try{ await api(`checks/${cid}/revert/${id}`,'POST'); await load(); toast('המחיר הקודם חזר'); }catch(e){ fail(e); } }
 
 if(cid) $('#nav').insertAdjacentHTML('beforeend','<a href="/competitors">כל הבדיקות</a>');
 setTimeout(()=>(cid?load():hub()).catch(e=>{ if(e.message!=='auth') app.innerHTML=`<div class="card"><b>${esc(e.message)}</b><p><a href="/competitors">לכל הבדיקות</a></p></div>`; }),250);   // 250ms — שהתוסף יספיק לסמן שהוא מותקן
