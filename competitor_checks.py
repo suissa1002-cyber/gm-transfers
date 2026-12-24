@@ -131,13 +131,39 @@ def _clean_sources(lst, brands) -> list:
     return out
 
 
+def clean_brands(lst) -> list:
+    """יצרן שלם, או יצרן + קטגוריות נבחרות (cats). q = מה לחפש אצל הרשתות עבור הקטגוריה."""
+    out = {}
+    for b in lst or []:
+        if not str(b.get("id") or "").isdigit():
+            continue
+        name, cats = str(b.get("name") or "")[:60], {}
+        for c in b.get("cats") or []:
+            if str(c.get("id") or "").isdigit():
+                cn = str(c.get("name") or "")[:60]
+                cats[int(c["id"])] = {"id": int(c["id"]), "name": cn,
+                                      "q": (str(c.get("q") or "").strip() or f"{name.lower()} {cn}")[:100]}
+        out[int(b["id"])] = {"id": int(b["id"]), "name": name, **({"cats": list(cats.values())} if cats else {})}
+    return list(out.values())
+
+
+def brand_label(b) -> str:
+    return b["name"] + (f" ({', '.join(c['name'] for c in b['cats'])})" if b.get("cats") else "")
+
+
+def _targets(b) -> list:
+    """מה מחפשים ליצרן: [(טקסט חיפוש, תווית)] — היצרן כולו, או חיפוש אחד לכל קטגוריה."""
+    if b.get("cats"):
+        return [(c["q"], f"{b['name']} · {c['name']}") for c in b["cats"]]
+    return [(b["name"].lower(), b["name"])]
+
+
 def default_sources(brands: list, chain_ids: list, products=()) -> list:
     out, ch = [], chains()
     for c in chain_ids:
         tpl = (ch.get(c) or {}).get("search")
-        for b in brands if tpl else []:
-            out.append({"chain": c, "label": f"{ch[c]['name']} · {b['name']}",
-                        "url": tpl.format(q=quote(b["name"].lower()))})
+        for q, label in [t for b in brands for t in _targets(b)] if tpl else []:
+            out.append({"chain": c, "label": f"{ch[c]['name']} · {label}", "url": tpl.format(q=quote(q))})
         for p in products if tpl else []:
             out.append({"chain": c, "label": f"{ch[c]['name']} · {p['q']}", "pid": p["id"],
                         "url": tpl.format(q=quote(p["q"]))})
@@ -158,7 +184,7 @@ def clean_products(lst) -> list:
 
 def save(cid, name, brands, sources, by="", products=()) -> dict:
     name = (name or "").strip()[:60]
-    brands = [{"id": int(b["id"]), "name": str(b["name"])[:60]} for b in brands or [] if b.get("id")]
+    brands = clean_brands(brands)
     if not name:
         raise ValueError("חסר שם לבדיקה")
     products = clean_products(products)
@@ -212,7 +238,7 @@ def _f(v):
 
 
 _FIELDS = ("id,name,type,price,regular_price,sale_price,date_on_sale_to,stock_status,sku,permalink,"
-           "catalog_visibility,brands,status")
+           "catalog_visibility,brands,categories,status")
 
 
 def _products(**params) -> list:
@@ -263,6 +289,53 @@ def search_text(name: str, brand="") -> str:
     return " ".join(([] if any(w in out for w in bw) else bw) + out[:7])
 
 
+def _brand_products(bid: int) -> list:
+    out, page = [], 1
+    while page <= 20:
+        js = _products(brand=bid, per_page=100, page=page, orderby="id")
+        out += [p for p in js if p["type"] in ("simple", "variable")]
+        if len(js) < 100:
+            break
+        page += 1
+    return out
+
+
+def _cat_query(names: list, brand: str, cat: str) -> str:
+    """איך קוראים למוצרים האלה בשם שלהם ("מצלמת אבטחה") — הרשתות לא מכירות את שמות הקטגוריות שלנו."""
+    from collections import Counter
+    cnt = Counter()
+    for n in names:
+        w = re.findall(r"[א-ת][א-ת\"'״׳]*", n)
+        if w:
+            two = w[0].endswith("ת") and not w[0].endswith("ות") and len(w) > 1      # סמיכות: מצלמת אבטחה
+            cnt[" ".join(w[:2]) if two else w[0]] += 1
+    top = cnt.most_common(1)
+    return f"{brand.lower()} {top[0][0] if top and top[0][1] >= len(names) * 0.4 else cat}"
+
+
+_CATS: dict = {}
+
+
+def brand_cats(bid: int, brand: str) -> dict:
+    """הקטגוריות שיש בהן מוצרים של היצרן, עם כמות והצעה למה לחפש. קטגוריות עם אותם מוצרים בדיוק מוצגות פעם אחת."""
+    hit = _CATS.get(bid)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    ps, by = _brand_products(bid), {}
+    for p in ps:
+        for c in p.get("categories") or []:
+            by.setdefault(c["id"], (_html.unescape(c["name"]), {}))[1][p["id"]] = _html.unescape(p["name"])
+    seen, cats = set(), []
+    for i, (name, items) in sorted(by.items(), key=lambda x: (-len(x[1][1]), len(x[1][0]))):
+        if frozenset(items) in seen:
+            continue
+        seen.add(frozenset(items))
+        cats.append({"id": i, "name": name, "n": len(items), "q": _cat_query(list(items.values()), brand, name)})
+    out = {"total": len(ps), "cats": cats}
+    _CATS[bid] = (time.time(), out)
+    return out
+
+
 def refresh_ours(cid) -> list:
     c = get(cid)
     out, seen = [], set()
@@ -273,13 +346,9 @@ def refresh_ours(cid) -> list:
                 seen.add(p["id"])
                 out.append(_ours_row(p, brand))
     for b in c["brands"]:
-        page = 1
-        while page <= 20:
-            js = _products(brand=b["id"], per_page=100, page=page, orderby="id")
-            add(js, b["name"])
-            if len(js) < 100:
-                break
-            page += 1
+        want = {x["id"] for x in b.get("cats") or []}
+        add([p for p in _brand_products(b["id"])
+             if not want or want & {x["id"] for x in p.get("categories") or []}], b["name"])
     want = [str(p["id"]) for p in c.get("products") or []]
     if want:
         add(_products(include=",".join(want), per_page=100))
@@ -557,10 +626,13 @@ _NOISE = {"gaming", "gamer", "headset", "headphones", "earbuds", "mouse", "keybo
           "beige", "cream", "camo", "rgb", "wheel", "pdp", "super", "sm", "ram", "over", "ear", "in", "on", "pure", "bass", "smartphone", "us", "il", "hebrew", "series", "design", "ergonomic", "5g", "4g", "lte"}
 # מאפיין שלפעמים רק צד אחד כותב → "לבדיקה", לא התאמה ודאית ולא פסילה
 _SOFT = {"chroma", "usb", "multiplatform", "wireless", "wired", "fade", "tenkeyless60"}
+# מצלמות: קוד הדגם (C302, CW400) מזהה אותן; רזולוציה ותיאור כתובים אחרת בכל רשת
+_CAM_NOISE = {"smart", "camera", "cam", "ptz", "outdoor", "indoor", "security", "solar", "set", "kit", "eu", "mi", "home", "ip",
+              "ai", "wi", "360", "2k", "3k", "4k", "2.5k", "1080p", "fhd", "uhd", "hd", "mp", "qhd", "poe"}
 _UNIT = re.compile(r"^(\d+(?:\.\d+)?)(mah|w|k|hz|khz|mm|ml|inch|gb|tb|pct|mp)$")
 _KIND = [("mouse", r"עכבר(?!ים)(?! ל)"), ("pad", r"משטח|\bפד\b|mouse ?pad"), ("keyboard", r"מקלדת|מקלדות"),
          ("headset", r"אוזני"), ("controller", r"בקר |בקר$|שלט|ג.ויסטיק|controller"), ("mic", r"מיקרופון (?!מת|איכ|hyper)"),
-         ("chair", r"כיסא"), ("speaker", r"רמקול"), ("wheel", r"הגה"), ("dock", r"עמדת|תחנת"), ("case", r"מארז|נרתיק|כיסוי|חיפוי|\bמגן|מדבק"),
+         ("camera", r"מצלמת (?!leica|לייקה)|מצלמות אבטחה|(?:smart|security|outdoor|ip) camera"), ("chair", r"כיסא"), ("speaker", r"רמקול"), ("wheel", r"הגה"), ("dock", r"עמדת|תחנת"), ("case", r"מארז|נרתיק|כיסוי|חיפוי|\bמגן|מדבק"),
          ("phone", r"סמארטפון|טלפון|smartphone"), ("tablet", r"טאבלט|tablet"), ("watch", r"שעון"), ("console", r"קונסול"),
          ("game", r"\bמשחק (?!אלחוטי|חוטי|מודולרי|מקצועי|razer|turtle|scuf)"), ("power", r"מטען|סוללה|סוללת"), ("cable", r"\bכבל"), ("strap", r"רצועה|רצועת")]
 
@@ -605,9 +677,12 @@ def sig(name: str, brand_words=()) -> dict:
     out = {"hard": set(), "soft": set(), "units": {}, "plat": plat, "kind": _kind(name), "conn": conn,
            "surround": bool(re.search(r"היקפי|surround", n)), "stereo": bool(re.search(r"סטריאו|stereo|3\.5 ?מ", name.lower()))}
     bw = {w for b in brand_words for w in b.lower().split()}
+    cam = out["kind"] == "camera"
+    if cam:
+        out["conn"] = ""                                              # "אלחוטית" נכתב רק בחלק מהרשתות, ואינו מבדיל בין דגמים
     for i, t in enumerate(toks):
         t = t.strip(".")
-        if not t or t in bw or t in _NOISE:
+        if not t or t in bw or t in _NOISE or cam and (t in _CAM_NOISE or re.fullmatch(r"\d+(\.\d+)?(k|mp|gb|p)", t)):
             continue
         m = _UNIT.match(t)
         if m:
@@ -735,7 +810,7 @@ def summary(c) -> dict:
     """כרטיס בעמוד הראשי."""
     r = results(c["id"])
     ts = [v["ts"] for v in r["fresh"].values()]
-    return {"id": c["id"], "name": c["name"], "brands": [b["name"] for b in c["brands"]], "picked": len(c.get("products") or []),
+    return {"id": c["id"], "name": c["name"], "brands": [brand_label(b) for b in c["brands"]], "picked": len(c.get("products") or []),
             "chains": [v["name"] for v in r["chains"].values()], "products": len(r["rows"]),
             "last": max(ts) if ts else 0, "synced": len(ts), "sources": len(c["sources"]),
             "expensive": sum(1 for x in r["rows"] if (x["gap"] or 0) > 0.5),

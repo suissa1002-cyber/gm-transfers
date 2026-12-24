@@ -31,6 +31,7 @@ input.ltr{direction:ltr;text-align:left}
 #ov{position:fixed;inset:0;background:rgba(16,21,29,.45);display:none;justify-content:center;align-items:flex-start;overflow:auto;padding:32px 12px;z-index:50}
 #box{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:760px}
 label.f{display:block;font-weight:600;margin:14px 0 5px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.chip{background:#dff5e8;border-radius:8px;padding:4px 10px}.chip button{background:none;padding:0 4px 0 0;color:var(--txt2)}
+.bb{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}.bb table{margin-top:8px}.bb select{max-width:100%}
 .opts{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px}.opts button{display:block;width:100%;text-align:right;background:none;border-radius:0;padding:7px 12px}.opts button:hover{background:var(--soft)}
 .cbx{display:flex;gap:8px;align-items:center;padding:5px 0}.note{background:#fff7e6;border:1px solid #f0cf8a;border-radius:10px;padding:10px 14px;margin-bottom:14px}
 #toast{position:fixed;bottom:84px;right:50%;transform:translateX(50%);background:var(--txt);color:#fff;border-radius:10px;padding:10px 18px;display:none;z-index:60}
@@ -115,11 +116,11 @@ async function hub(){
 let ED;
 async function editCheck(c){
   try{ if(!HUB) HUB=await api('hub'); const B=(await api('brands')).brands;
-  ED={c:c||null,all:B,brands:c?[...c.brands]:[],prods:c?(c.products||[]).map(p=>({...p})):[],src:c?c.sources.map(s=>({...s})):null,sites:[]}; drawEdit(c?c.name:''); }catch(e){ fail(e); } }
+  ED={c:c||null,all:B,brands:c?c.brands.map(b=>({...b,cats:(b.cats||[]).map(x=>({...x}))})):[],bc:{},prods:c?(c.products||[]).map(p=>({...p})):[],src:c?c.sources.map(s=>({...s})):null,sites:[]}; ED.nets=netsOf(); drawEdit(c?c.name:''); }catch(e){ fail(e); } }
 function drawEdit(name){
   const c=ED.c, ch=HUB.chains;
   modal(`<h2>${c?'עריכת הבדיקה':'בדיקה חדשה'}</h2>
-  <label class="f" for="eb">יצרנים</label><div class="chips" id="chips"></div><input id="eb" placeholder="חיפוש יצרן, למשל JBL" autocomplete="off" style="width:100%"><div id="opts"></div>
+  <label class="f" for="eb">יצרנים</label><div id="chips"></div><input id="eb" placeholder="חיפוש יצרן, למשל JBL" autocomplete="off" style="width:100%"><div id="opts"></div>
   <label class="f" for="pb">או מוצרים מסוימים</label><div id="prods"></div><input id="pb" placeholder="חיפוש מוצר באתר שלנו לפי שם או מספר מוצר" autocomplete="off" style="width:100%"><div id="popts"></div>
   <label class="f" for="en">שם הבדיקה</label><input id="en" value="${esc(name)}" style="width:100%" placeholder="למשל: מותגי גיימינג">
   ${c?`<label class="f">דפי הסריקה</label><div class="tw"><table><tbody id="srcs"></tbody></table></div>
@@ -137,20 +138,37 @@ function drawEdit(name){
   $('#eb').oninput=()=>{ const q=$('#eb').value.trim().toLowerCase(); $('#opts').innerHTML=q?`<div class="opts">${ED.all.filter(b=>b.name.toLowerCase().includes(q)&&!ED.brands.some(x=>x.id===b.id)).slice(0,20).map(b=>`<button onclick="pick(${b.id})">${esc(b.name)}</button>`).join('')||'<div class="mut" style="padding:8px 12px">אין יצרן כזה באתר</div>'}</div>`:''; }; }
 /* בעריכה: יצרן/מוצר שנוסף או הוסר מעדכן גם את דפי הסריקה, ברשתות שכבר בבדיקה */
 const surl=(k,q)=>HUB.chains[k].search.replace('{q}',encodeURIComponent(q));
-function wire(x,isP,on){ if(!ED.src) return; const q=isP?x.q:x.name.toLowerCase();
-  if(!on) ED.src=ED.src.filter(s=>isP?s.pid!==x.id:!(HUB.chains[s.chain]&&HUB.chains[s.chain].search&&decodeURIComponent(s.url)===decodeURIComponent(surl(s.chain,q))));
-  else for(const k of (ED.nets||(ED.nets=[...new Set(ED.src.map(s=>s.chain))].filter(k=>HUB.chains[k]&&HUB.chains[k].search)))) ED.src.push({chain:k,url:surl(k,q),label:HUB.chains[k].name+' · '+(isP?q:x.name),...(isP?{pid:x.id}:{})});
+const netsOf=()=>[...new Set((ED.src||[]).map(s=>s.chain))].filter(k=>HUB.chains[k]&&HUB.chains[k].search);
+const dec=u=>{ try{ return decodeURIComponent(u); }catch(e){ return u; } };
+/* מה מחפשים ליצרן: היצרן כולו, או חיפוש לכל קטגוריה שנבחרה */
+const bt=b=>b.cats&&b.cats.length?b.cats.map(c=>({q:c.q,label:b.name+' · '+c.name})):[{q:b.name.toLowerCase(),label:b.name}];
+const blab=b=>b.name+(b.cats&&b.cats.length?` (${b.cats.map(c=>c.name).join(', ')})`:'');
+function wire(x,isP,on){ if(!ED.src) return;
+  for(const t of isP?[{q:x.q,label:x.q}]:bt(x)){
+    if(!on) ED.src=ED.src.filter(s=>isP?s.pid!==x.id:!(HUB.chains[s.chain]&&HUB.chains[s.chain].search&&!s.pid&&dec(s.url)===dec(surl(s.chain,t.q))));
+    else for(const k of ED.nets){ const url=surl(k,t.q); if(!ED.src.some(s=>s.url===url&&(s.pid||0)===(isP?x.id:0))) ED.src.push({chain:k,url,label:HUB.chains[k].name+' · '+t.label,...(isP?{pid:x.id}:{})}); } }
   srcs(); }
+function changeB(i,fn){ const b=ED.brands[i]; wire(b,false,false); fn(b); wire(b,false,true); chips(); }
+function addCat(i,id){ const b=ED.brands[i], c=ED.bc[b.id].cats.find(x=>x.id===+id); if(c) changeB(i,b=>b.cats=[...(b.cats||[]),{id:c.id,name:c.name,q:c.q}]); }
+function dropCat(i,j){ changeB(i,b=>b.cats.splice(j,1)); }
+function setCatQ(i,j,v){ v=v.trim(); if(!v) return chips(); changeB(i,b=>b.cats[j].q=v); }
+async function loadCats(b){ if(ED.bc[b.id]) return; const me=ED; me.bc[b.id]={wait:true};
+  try{ me.bc[b.id]=await api(`brand-cats?id=${b.id}&name=${encodeURIComponent(b.name)}`); }catch(e){ me.bc[b.id]={bad:true}; }
+  if(ED===me&&$('#chips')) chips(); }
 function pickP(id){ const p=ED.found.find(x=>x.id===id); if(ED.prods.length>=20){ toast('אפשר לבחור עד 20 מוצרים בבדיקה אחת'); return; } ED.prods.push({...p}); wire(p,true,true); $('#pb').value=''; $('#popts').innerHTML=''; prods(); $('#pb').focus(); }
 function dropP(i){ const [p]=ED.prods.splice(i,1); wire(p,true,false); prods(); }
 function dropB(i){ const [b]=ED.brands.splice(i,1); wire(b,false,false); chips(); }
 function setQ(i,v){ const p=ED.prods[i]; v=v.trim(); if(!v) return prods(); wire(p,true,false); p.q=v; wire(p,true,true); }
 function prods(){ $('#prods').innerHTML=ED.prods.length?`<div class="tw"><table><thead><tr><th>מוצר</th><th>מה לחפש אצל הרשתות</th><th></th></tr></thead><tbody>${ED.prods.map((p,i)=>`<tr><td>${esc(p.name)}</td><td><input class="ltr" style="width:100%;min-width:200px" aria-label="מה לחפש" value="${esc(p.q)}" onchange="setQ(${i},this.value)"></td><td><button class="sm" onclick="dropP(${i})">הסר</button></td></tr>`).join('')}</tbody></table></div>`:''; }
-function pick(id){ const nb=ED.all.find(b=>b.id===id); ED.brands.push(nb); wire(nb,false,true); $('#eb').value=''; $('#opts').innerHTML=''; chips(); $('#eb').focus(); }
-function chips(){ $('#chips').innerHTML=ED.brands.map((b,i)=>`<span class="chip">${esc(b.name)}<button aria-label="הסר ${esc(b.name)}" onclick="dropB(${i})">✕</button></span>`).join(''); }
-function srcs(){ $('#srcs').innerHTML=ED.src.map((s,i)=>`<tr><td style="white-space:nowrap">${esc((HUB.chains[s.chain]||{}).name||s.chain)}</td><td><input class="ltr" style="width:100%;min-width:260px" aria-label="כתובת" value="${esc(s.url)}" onchange="ED.src[${i}].url=this.value.trim()"></td><td><button class="sm" onclick="ED.src.splice(${i},1);srcs()">הסר</button></td></tr>`).join('')||'<tr><td class="mut">אין מקורות</td></tr>'; }
-function addSrc(){ const k=$('#addc').value,x=HUB.chains[k]; for(const b of ED.brands){ const url=x.search.replace('{q}',encodeURIComponent(b.name.toLowerCase())); if(!ED.src.some(s=>s.url===url)) ED.src.push({chain:k,url,label:x.name+' · '+b.name}); }
-  for(const p of ED.prods) if(!ED.src.some(s=>s.chain===k&&s.pid===p.id)) ED.src.push({chain:k,url:surl(k,p.q),label:x.name+' · '+p.q,pid:p.id}); ED.nets=null; srcs(); }
+function pick(id){ const nb=ED.all.find(b=>b.id===id); ED.brands.push({...nb,cats:[]}); wire(nb,false,true); $('#eb').value=''; $('#opts').innerHTML=''; chips(); $('#eb').focus(); }
+function chips(){ $('#chips').innerHTML=ED.brands.map((b,i)=>{ const L=ED.bc[b.id]||{}, cs=b.cats||[], left=(L.cats||[]).filter(c=>!cs.some(x=>x.id===c.id)), num=id=>((L.cats||[]).find(c=>c.id===id)||{}).n;
+  return `<div class="bb"><div class="row"><span class="chip">${esc(b.name)}<button aria-label="הסר ${esc(b.name)}" onclick="dropB(${i})">✕</button></span>
+   ${L.wait||!ED.bc[b.id]?'<span class="mut">טוען קטגוריות…</span>':L.bad?`<span class="mut">הקטגוריות לא נטענו.</span><button class="sm" onclick="delete ED.bc[${b.id}];chips()">נסה שוב</button>`:
+   `<select aria-label="קטגוריה של ${esc(b.name)}" onchange="addCat(${i},this.value)"><option value="">${cs.length?'+ עוד קטגוריה':`כל המוצרים (${L.total})`}</option>${left.map(c=>`<option value="${c.id}">${cs.length?'':'רק '}${esc(c.name)} (${c.n})</option>`).join('')}</select>`}</div>
+   ${cs.length?`<table><thead><tr><th>רק הקטגוריה</th><th>מה לחפש אצל הרשתות</th><th></th></tr></thead><tbody>${cs.map((c,j)=>`<tr><td>${esc(c.name)}${num(c.id)?` <span class="mut">${num(c.id)}</span>`:''}</td><td><input dir="auto" style="width:100%" aria-label="מה לחפש" value="${esc(c.q)}" onchange="setCatQ(${i},${j},this.value)"></td><td><button class="sm" onclick="dropCat(${i},${j})">הסר</button></td></tr>`).join('')}</tbody></table>`:''}</div>`; }).join('');
+  ED.brands.forEach(loadCats); }
+function srcs(){ $('#srcs').innerHTML=ED.src.map((s,i)=>`<tr><td style="white-space:nowrap">${esc((HUB.chains[s.chain]||{}).name||s.chain)}</td><td><input class="ltr" style="width:100%;min-width:260px" aria-label="כתובת" value="${esc(s.url)}" onchange="ED.src[${i}].url=this.value.trim()"></td><td><button class="sm" onclick="ED.src.splice(${i},1);ED.nets=netsOf();srcs()">הסר</button></td></tr>`).join('')||'<tr><td class="mut">אין מקורות</td></tr>'; }
+function addSrc(){ const k=$('#addc').value, was=ED.nets; ED.nets=[k]; ED.brands.forEach(b=>wire(b,false,true)); ED.prods.forEach(p=>{ if(!ED.src.some(s=>s.chain===k&&s.pid===p.id)) wire(p,true,true); }); ED.nets=[...new Set([...was,k])]; srcs(); }
 function sites(){ $('#sites').innerHTML=ED.sites.map((s,i)=>`<div class="row" style="margin-top:6px"><span class="ok">✓ ${esc(s.name)}</span><span class="mut">${esc(s.info)}</span><button class="sm" onclick="ED.sites.splice(${i},1);sites()">הסר</button></div>`).join(''); }
 async function testSite(b){ const url=$('#su').value.trim(); b.disabled=true; b.textContent='בודק…';
   try{ const r=await api('test-source','POST',{url});
@@ -159,7 +177,7 @@ async function testSite(b){ const url=$('#su').value.trim(); b.disabled=true; b.
   catch(e){ fail(e); } b.disabled=false; b.textContent='בדוק והוסף'; }
 async function saveCheck(b){ b.disabled=true;
   try{ const chains=[...document.querySelectorAll('[name=ch]:checked')].map(x=>x.value);
-    const r=await api('checks','POST',{id:ED.c&&ED.c.id,name:$('#en').value.trim()||(ED.brands.map(x=>x.name).join(', ')||(ED.prods.length===1?ED.prods[0].q:ED.prods.length?ED.prods.length+' מוצרים':'')).slice(0,60),brands:ED.brands,products:ED.prods,chains,sources:ED.src,sites:ED.sites});
+    const r=await api('checks','POST',{id:ED.c&&ED.c.id,name:$('#en').value.trim()||(ED.brands.map(blab).join(', ')||(ED.prods.length===1?ED.prods[0].q:ED.prods.length?ED.prods.length+' מוצרים':'')).slice(0,60),brands:ED.brands,products:ED.prods,chains,sources:ED.src,sites:ED.sites});
     if(ED.c){ closeM(); await load(); } else location.href='/competitors/c/'+r.id; }
   catch(e){ fail(e); b.disabled=false; } }
 async function archiveCheck(){ if(!confirm('להסיר את הבדיקה מהרשימה? מחירים שכבר עודכנו באתר לא ישתנו.')) return; try{ await api('checks/'+ED.c.id,'DELETE'); location.href='/competitors'; }catch(e){ fail(e); } }
@@ -185,7 +203,7 @@ function planCell(r){ const p=r.plan; if(!p) return '';
 function draw(){
   const c=CK.check, ks=Object.keys(CK.chains), rows=CK.rows.filter(T[TAB][1]), last=Math.max(0,...Object.values(CK.fresh).map(x=>x.ts));
   const pend=CK.rows.filter(r=>r.plan&&r.plan.status==='pending'), needExt=c.sources.some(s=>CK.chains[s.chain]&&CK.chains[s.chain].mode==='ext');
-  app.innerHTML=`<div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${[...c.brands.map(b=>esc(b.name)),...((c.products||[]).length?[c.products.length===1?'מוצר אחד שנבחר':c.products.length+' מוצרים שנבחרו']:[])].join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync('')" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
+  app.innerHTML=`<div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${[...c.brands.map(b=>esc(blab(b))),...((c.products||[]).length?[c.products.length===1?'מוצר אחד שנבחר':c.products.length+' מוצרים שנבחרו']:[])].join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync('')" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
   ${needExt?extNote():''}
   <div class="card fresh"><b>${RUN?'מסנכרן':(last?'סונכרן ':'')+ago(last)}</b><div id="prog" style="display:contents">${prog()}</div></div>
   ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מחירים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}

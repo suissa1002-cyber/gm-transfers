@@ -1752,6 +1752,18 @@ def cmp_brands(x_admin_key: Optional[str] = Header(None)):
     return {"brands": sorted(({"id": b["id"], "name": b["name"]} for b in _wc_brands()), key=lambda b: b["name"].lower())}
 
 
+@app.get("/api/competitors/brand-cats")
+def cmp_brand_cats(id: int, name: str = "", x_admin_key: Optional[str] = Header(None)):
+    """הקטגוריות שיש ליצרן באתר שלנו — לבדיקה של יצרן בקטגוריה מסוימת."""
+    _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    try:
+        return _cc.brand_cats(id, name)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("cmp brand cats %s: %s", id, e)
+        raise HTTPException(502, "קריאת הקטגוריות מהאתר נכשלה, לנסות שוב")
+
+
 @app.get("/api/competitors/products")
 def cmp_products(q: str, x_admin_key: Optional[str] = Header(None)):
     """חיפוש מוצר שלנו לבחירה בבדיקה."""
@@ -1781,14 +1793,29 @@ def cmp_check_save(body: CmpCheckIn, x_admin_key: Optional[str] = Header(None)):
 
     def go():
         prods = _cc.clean_products(body.products)
-        src = body.sources if body.sources is not None else _cc.default_sources(body.brands, body.chains, prods)
+        src = body.sources if body.sources is not None else _cc.default_sources(_cc.clean_brands(body.brands), body.chains, prods)
         for x in body.sites:
             url = str(x.get("url") or "").strip()
             if not _cc._host_ok(url):
                 raise ValueError(f"כתובת לא תקינה: {url[:80]}")
             src.append({"chain": _cc.add_chain(x.get("name"), url, by), "url": url, "label": x.get("name") or ""})
-        return _cc.save(body.id, body.name, body.brands, src, by, prods)
+        old = _cc.get(body.id) if body.id else None
+        c = _cc.save(body.id, body.name, body.brands, src, by, prods)
+        if not old or (old["brands"], old.get("products") or []) != (c["brands"], c["products"]):
+            import threading
+            t = threading.Thread(target=_cmp_ours, args=(c["id"],), daemon=True)      # שהטבלה תציג מיד את המוצרים שנבחרו
+            t.start()
+            t.join(15)
+        return c
     return _cmp_try(go)
+
+
+def _cmp_ours(cid):
+    import competitor_checks as _cc
+    try:
+        _cc.refresh_ours(cid)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("cmp ours %s: %s", cid, e)
 
 
 @app.get("/api/competitors/checks/{cid}")

@@ -11,7 +11,7 @@ zp = types.ModuleType("zap_price"); zp.shadows_for = lambda pid: []; sys.modules
 import competitor_checks as C
 import competitor_prices as P
 
-W = ["Razer", "Corsair", "Turtle Beach", "JBL", "Samsung"]
+W = ["Xiaomi", "Razer", "Corsair", "Turtle Beach", "JBL", "Samsung"]
 cmp = lambda a, b: C.compare(C.sig(a, W), C.sig(b, W))
 CASES = [
     ("אוזניות גיימינג אלחוטיות Razer Kraken V4 עם THX Spatial Audio", "אוזניות גיימינג חוטיות Kraken V4 X Razer", ""),
@@ -36,6 +36,10 @@ CASES = [
     ("סמארטפון Samsung Galaxy S26 Plus 12GB Ram", "סמארטפון Galaxy S26 Plus 12GB+512GB כסוף Samsung", "check"),
     ("סמארטפון Samsung Galaxy S26 Ultra", "כיסוי סיליקון מגנטי עבור Galaxy S26 Ultra - כחול Samsung", ""),
     ("עכבר Razer Cobra", "משטח Razer Cobra", ""),
+    ("מצלמת אבטחה חכמה Xiaomi Smart Camera C701 4K 360°", "מצלמת אבטחה אלחוטית C701 Xiaomi - שיאומי", "match"),
+    ("מצלמת אבטחה חכמה Xiaomi Smart Camera C701 Pro 4K זום פי 9", "מצלמת אבטחה אלחוטית C701 Xiaomi - שיאומי", ""),
+    ("מצלמת אבטחה Xiaomi Smart Camera C500 Dual עם AI", "מצלמת אבטחה אלחוטית Smart Camera C500", ""),
+    ("סמארטפון Xiaomi 17T עם מצלמת Leica", "מצלמת אבטחה Xiaomi 17T", ""),
 ]
 for a, b, w in CASES:
     assert cmp(a, b) == w, (a, b, cmp(a, b), w)
@@ -150,3 +154,16 @@ for bad in ([], [{"id": i, "name": "x"} for i in range(1, 30)]):
     try: C.save(None, "x", [], src, "", bad); assert 0
     except ValueError: pass
 print("✅ בחירת מוצרים")
+
+# יצרן בקטגוריה מסוימת
+STORE["10"]["categories"] = [{"id": 7, "name": "עכברים"}]; STORE["20"]["categories"] = [{"id": 8, "name": "מקלדות"}]
+CB = C.clean_brands([{"id": 1, "name": "Razer", "cats": [{"id": 7, "name": "עכברים", "q": "razer עכבר"}]}])
+assert C.clean_brands([{"id": 1, "name": "Razer", "cats": []}]) == [{"id": 1, "name": "Razer"}] == C.clean_brands(BR)
+src = C.default_sources(CB, ["ksp"]); assert len(src) == 1 and src[0]["url"].endswith("razer%20%D7%A2%D7%9B%D7%91%D7%A8")
+c = C.save(None, "עכברי Razer", CB, src); C.refresh_ours(c["id"])
+assert [x["id"] for x in C.results(c["id"])["rows"]] == [10] and C.summary(c)["brands"] == ["Razer (עכברים)"]
+C.save(c["id"], c["name"], BR, c["sources"]); assert {10, 20} <= {x["id"] for x in C.refresh_ours(c["id"])}
+bc = C.brand_cats(1, "Razer"); assert {x["id"]: x["n"] for x in bc["cats"]} == {7: 1, 8: 1}
+assert C._cat_query(["מצלמת אבטחה X1", "מצלמת אבטחה X2", "מצלמה X3"], "Xiaomi", "IP") == "xiaomi מצלמת אבטחה"
+assert C._cat_query(["אוזניות אלחוטיות A", "אוזניות B"], "JBL", "אודיו") == "jbl אוזניות"
+print("✅ יצרן בקטגוריה")
