@@ -234,7 +234,7 @@ def start_run(cid, by="") -> dict:
     _jset(f"cmpc_run:{tok}", {"ts": time.time(), "by": by, "check": cid,
                               "expected": [s["id"] for s in c["sources"]], "got": {}, "ours": False})
     threading.Thread(target=_server_run, args=(tok, cid, srv), daemon=True).start()
-    return {"token": tok, "sources": c["sources"], "ext": ext}
+    return {"token": tok, "sources": c["sources"], "ext": [{**s, "full": True} for s in ext]}
 
 
 def run_status(tok) -> dict | None:
@@ -305,7 +305,7 @@ def store(cid, sid, items):
         _jset(f"cmpc:{cid}:data", d)
 
 
-def ingest(tok, source_id, items) -> dict:
+def ingest(tok, source_id, items, page_url="") -> dict:
     """מהתוסף."""
     run = run_status(tok)
     if not run or time.time() - run["ts"] > RUN_TTL:
@@ -317,6 +317,9 @@ def ingest(tok, source_id, items) -> dict:
     if clean:
         store(cid, source_id, clean)
         _mark(tok, source_id, {"n": len(clean)})
+    elif not items and re.search(r"^https://www\.ivory\.co\.il/.*[?&]act=all_az", page_url or ""):
+        store(cid, source_id, [])                  # אייבורי מפנה לדף הזה כשאין אף תוצאה — הרשת לא מוכרת את המותג
+        _mark(tok, source_id, {"n": 0, "note": "לא נמכר שם"})
     else:                                          # סריקה ריקה לא מוחקת נתונים קיימים
         _mark(tok, source_id, {"n": 0, "error": "לא נמצאו מוצרים בדף"})
     return {"ok": True, "n": len(clean)}
@@ -591,11 +594,12 @@ def results(cid) -> dict:
     ch, data, ovr = chains(), _jget(f"cmpc:{cid}:data", {}), overrides(cid)
     ours, plan = _jget(f"cmpc:{cid}:ours", {"ts": 0, "items": []}), _jget(f"cmpc:{cid}:plan", {})
     words = [b["name"] for b in c["brands"]]
-    by_chain, fresh = {}, {}
+    by_chain, fresh, scanned = {}, {}, set()
     for s in c["sources"]:
         d = data.get(s["id"])
         by_chain.setdefault(s["chain"], {})
         if d:
+            scanned.add(s["chain"])
             fresh[s["id"]] = {"ts": d["ts"], "n": len(d["items"])}
             for it in d["items"]:
                 by_chain[s["chain"]].setdefault(it["url"] or it["name"], it)
@@ -608,7 +612,7 @@ def results(cid) -> dict:
             if ov == "none":
                 per[k] = {"state": "excluded"}
                 continue
-            if not lst:
+            if k not in scanned:
                 per[k] = {"state": "nodata"}
                 continue
             if ov:

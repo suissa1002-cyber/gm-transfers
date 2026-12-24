@@ -60,6 +60,9 @@ assert len(json.loads(ST[f"cmpc:{a['id']}:data"])[ext["id"]]["items"]) == 1
 try:
     P.ingest(run["token"], ext["id"], []); assert 0                      # טוקן של בדיקה לא תקף ב-Anker
 except ValueError: pass
+C.ingest(run["token"], ext["id"], [], "https://www.ivory.co.il/catalog.php?act=all_az&q=x")   # "אין תוצאות" מפורש
+assert C.results(a["id"])["fresh"][ext["id"]]["n"] == 0
+C.ingest(run["token"], ext["id"], [{"name": "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "price": 429, "sale": 245, "url": "https://ksp.co.il/web/item/9"}])
 print("✅ סנכרון של בדיקה אחת בלבד, Anker לא מושפע")
 
 # חנות מדומה

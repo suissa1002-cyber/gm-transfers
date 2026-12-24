@@ -1988,7 +1988,7 @@ def competitors_ingest(body: CmpIngestIn):
     """נקרא מתוסף ה-Chrome (בלי סיסמה) — מאומת ע"י טוקן ריצה חד-פעמי שהונפק ב-run/start."""
     import competitor_checks as _cc
     if _cc.run_status(body.token):          # בדיקה לפי יצרן — לא נוגעת ב-Anker ולא מפעילה עדכון מחירים
-        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items)
+        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items, body.page_url or "")
     import competitor_prices as _cp
     try:
         r = _cp.ingest(body.token, body.source_id, body.items, body.page_url or "")

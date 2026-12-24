@@ -76,7 +76,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       // תור: עד 3 לשוניות יחד. בדיקה עם כמה יצרנים × כמה רשתות לא פותחת 10 לשוניות בבת אחת
       await lock(async () => {
         const q = (await chrome.storage.session.get("queue")).queue || [];
-        for (const s of msg.sources || []) q.push({url: s.url, token: msg.token, api: msg.api, source_id: s.id, chain: s.chain});
+        for (const s of msg.sources || []) q.push({url: s.url, token: msg.token, api: msg.api, source_id: s.id, chain: s.chain, full: !!s.full});
         await chrome.storage.session.set({queue: q});
       });
       await pump();

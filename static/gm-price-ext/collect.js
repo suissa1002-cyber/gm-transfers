@@ -76,6 +76,17 @@
     const root = () => (document.querySelector("#fast-simon-serp-app") || {}).shadowRoot;
     const cards = () => { const r = root(); return r ? [...r.querySelectorAll(".fs-results-product-card")] : []; };
     for (let i = 0; i < 30 && !cards().length; i++) await sleep(500);
+    if (job.full) {                                  // לשונית רקע נטענת עם 24 מוצרים בלבד. page=N מציג את כל התוצאות עד דף N
+      const total = () => { const m = (((root() || document).querySelector(".fs-pagination-progress-wrapper") || {}).textContent || "").match(/(\d+)\D+(\d+)/); return m ? +m[2] : 0; };
+      for (let i = 0; i < 10 && cards().length && !total(); i++) await sleep(500);
+      const u = new URL(location.href), n = cards().length;
+      if (n && total() > n && !u.searchParams.has("page")) {
+        u.searchParams.set("page", String(Math.min(20, Math.ceil(total() / n))));
+        location.replace(u.href);
+        await new Promise(() => {});                 // הדף נטען מחדש והאיסוף ממשיך שם
+      }
+      for (let i = 0; i < 60 && cards().length < Math.min(total(), 20 * 24); i++) await sleep(1000);
+    }
     let prev = -1, still = 0;                        // גלילה עד שלא נטענים עוד מוצרים
     for (let i = 0; i < 60 && still < 3; i++) {
       still = cards().length === prev ? still + 1 : 0;
