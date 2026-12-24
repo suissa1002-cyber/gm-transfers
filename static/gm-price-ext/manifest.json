@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GreenOS – מחירי מתחרים + סנכרון זאפ",
   "version": "1.2.0",
-  "description": "איסוף מחירים מ-KSP ומחסני חשמל לפי לחיצה ב-GreenOS, וסנכרון נתוני פאנל הסוחר של זאפ (מוצרים + קליקים) — בלחיצה וכל 6 שעות. קריאה בלבד.",
+  "description": "איסוף מחירים מ-KSP, מחסני חשמל ואייבורי לפי לחיצה ב-GreenOS, וסנכרון נתוני פאנל הסוחר של זאפ (מוצרים + קליקים) — בלחיצה וכל 6 שעות. קריאה בלבד.",
   "permissions": [
     "tabs",
     "storage",
@@ -13,6 +13,7 @@
     "https://gm-transfers.onrender.com/*",
     "https://ksp.co.il/*",
     "https://www.payngo.co.il/*",
+    "https://www.ivory.co.il/*",
     "https://sa.zap.co.il/*"
   ],
   "background": {
@@ -31,7 +32,8 @@
     {
       "matches": [
         "https://ksp.co.il/*",
-        "https://www.payngo.co.il/*"
+        "https://www.payngo.co.il/*",
+        "https://www.ivory.co.il/*"
       ],
       "js": [
         "collect.js"

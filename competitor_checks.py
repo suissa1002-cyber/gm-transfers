@@ -6,8 +6,8 @@
 כל בדיקה מחזיקה מקורות, נתונים והתאמות משלה, וסנכרון של אחת לא נוגע באחרות.
 
 איך נאסף:
-  mode=ext    — KSP / מחסני חשמל חוסמים איסוף אוטומטי, ולא עוקפים את זה: תוסף ה-Chrome קורא מהדפדפן של העובד.
-  mode=server — אתרים שמגישים את דף החיפוש כרגיל (באג, אייבורי, כל אתר שמוסיפים) — השרת קורא את הדף.
+  mode=ext    — KSP / מחסני חשמל / אייבורי חוסמים איסוף אוטומטי מהשרת, ולא עוקפים את זה: תוסף ה-Chrome קורא מהדפדפן של העובד.
+  mode=server — אתרים שמגישים את דף החיפוש כרגיל (באג, כל אתר שמוסיפים) — השרת קורא את הדף.
                 אתר שמחזיר חסימה/אימות → מדווחים, לא מנסים לעקוף.
 
 ⚠️ KSP: ברשימת החיפוש `price` = המחיר ה**רגיל**; מחיר המבצע מופיע רק בפריסת התשלומים
@@ -43,7 +43,7 @@ CHAINS = {
                "search": "https://www.payngo.co.il/catalogsearch/result/?q={q}"},
     "bug": {"name": "באג", "mode": "server", "host": "www.bug.co.il",
             "search": "https://www.bug.co.il/search?q={q}"},
-    "ivory": {"name": "אייבורי", "mode": "server", "host": "www.ivory.co.il",
+    "ivory": {"name": "אייבורי", "mode": "ext", "host": "www.ivory.co.il",
               "search": "https://www.ivory.co.il/catalog.php?act=cat&q={q}"},
 }
 MAX_PAGES = 15
@@ -377,8 +377,6 @@ def parse_page(text, url) -> tuple[list, str]:
     host = urlparse(url).hostname or ""
     if host.endswith("bug.co.il"):
         items = _parse_bug(s, url)
-    elif host.endswith("ivory.co.il"):
-        items = _parse_ivory(s, url)
     else:
         items = _parse_generic(s, url)
     nxt = _next_page(s, url)
@@ -416,34 +414,6 @@ def _parse_bug(s, url) -> list:
         if pr:
             out.append({"name": t.get_text(" ", strip=True), "price": pr[0], "was": was,
                         "url": urljoin(url, c["href"]).split("?")[0], "oos": False})
-    return out
-
-
-def _parse_ivory(s, url) -> list:
-    out = []
-    for c in s.select(".entry-wrapper"):
-        t, pd = c.select_one(".title_product_catalog"), c.select_one(".pricing-details")
-        a = c.select_one('a.product-anchor[href], a[href*="catalog.php?id="]')
-        if not (t and pd and a):
-            continue
-        reg = sale = None
-        for col in pd.select(".pricing-col"):
-            cls = " ".join(col.get("class") or [])
-            if "eilat" in cls or col.select_one(".eilatprice"):
-                continue                                   # מחיר אילת — לא רלוונטי
-            pe = col.select_one(".price")
-            v = _f(re.sub(r"[^\d.]", "", pe.get_text())) if pe else None
-            if v and "is-sale-price" in cls:
-                sale = v
-            elif v and reg is None:
-                reg = v
-        if not (reg or sale):
-            continue
-        cd = c.select_one("[data-current-date]")
-        m = re.match(r"(\d{4})[/-](\d\d)[/-](\d\d)", (cd or {}).get("data-current-date", "") if cd else "")
-        out.append({"name": t.get_text(" ", strip=True), "price": sale or reg, "was": reg if sale else None,
-                    "until": "-".join(m.groups()) if (m and sale) else "", "url": urljoin(url, a["href"]),
-                    "oos": False})
     return out
 
 

@@ -59,16 +59,16 @@ function modal(h){ $('#box').innerHTML=h; $('#ov').style.display='flex'; const f
 function closeM(){ $('#ov').style.display='none'; }
 $('#ov').addEventListener('mousedown',e=>{ if(e.target.id==='ov') closeM(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') closeM(); });
 
-/* ── תוסף ── KSP ומחסני חשמל נקראים רק דרכו. מ-1.2.0 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
+/* ── תוסף ── KSP, מחסני חשמל ואייבורי נקראים רק דרכו. מ-1.2.0 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
 const NEED='1.2.0', vn=x=>String(x||'0').split('.').reduce((a,n)=>a*1000+(+n||0),0);
 const extV=()=>document.documentElement.dataset.gmPriceExt, extOk=()=>vn(extV())>=vn(NEED);
 function extNote(){ if(extOk()) return '';
   const dl='<a href="/static/gm-price-ext.zip">להוריד את התוסף</a>';
   return extV()?`<div class="note"><b>יש גרסה חדשה לתוסף</b> שקוראת גם מחירי מבצע (מותקנת ${esc(extV())}). <button class="sm" onclick="window.postMessage({type:'gm-ext-reload'},'*');setTimeout(()=>location.reload(),2500)">עדכן עכשיו</button>
     <div class="mut">אם ההודעה חוזרת: ${dl}, לפתוח את ה-zip במקום התיקייה הקודמת וללחוץ שוב.</div></div>`
-  :`<div class="note"><b>KSP ומחסני חשמל נקראים דרך תוסף Chrome, והוא לא מותקן במחשב הזה.</b>
+  :`<div class="note"><b>KSP, מחסני חשמל ואייבורי נקראים דרך תוסף Chrome, והוא לא מותקן במחשב הזה.</b>
     <ol style="margin:6px 0 0;padding-right:20px"><li>${dl} ולפתוח את ה-zip.</li><li>ב-<code>chrome://extensions</code> להדליק "מצב מפתח", ואז "טעינת פריט לא ארוז" ולבחור את התיקייה <code>gm-price-ext</code>.</li><li>לרענן את הדף.</li></ol>
-    <div class="mut">באג, אייבורי ואתרים שמוסיפים לבד עובדים גם בלי התוסף.</div></div>`; }
+    <div class="mut">באג עובד גם בלי התוסף.</div></div>`; }
 
 /* ── עמוד ראשי ── */
 let HUB, CK=null, SEL=new Set(), TAB='all', RUN=null;

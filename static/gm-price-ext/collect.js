@@ -1,4 +1,4 @@
-// רץ על KSP / מחסני חשמל — רק כשהלשונית נפתחה ע"י לחיצת "סנכרן" ב-GreenOS.
+// רץ על KSP / מחסני חשמל / אייבורי — רק כשהלשונית נפתחה ע"י לחיצת "סנכרן" ב-GreenOS.
 // קורא את המוצרים והמחירים כפי שהאתר מציג אותם בדפדפן הזה.
 (async () => {
   const job = await chrome.runtime.sendMessage({type: "collector-ready"});
@@ -12,7 +12,7 @@
   await sleep(2500);
   let items = [];
   try {
-    items = job.chain === "ksp" ? await ksp() : await payngo();
+    items = job.chain === "ksp" ? await ksp() : job.chain === "ivory" ? ivory() : await payngo();
   } catch (e) { console.warn("gm collect", e); }
   if (!items.length) items = genericDom();
   badge.textContent = `GreenOS: נאספו ${items.length} מוצרים — שולח…`;
@@ -42,6 +42,22 @@
       await sleep(400);
     }
     return out;
+  }
+
+  function ivory() {                                 // כל תוצאות החיפוש בדף אחד. מפרסמת גם מתי המבצע נגמר
+    return [...document.querySelectorAll(".entry-wrapper")].map((c) => {
+      const a = c.querySelector('a.product-anchor[href], a[href*="catalog.php?id="]');
+      let reg = null, sale = null;
+      for (const col of c.querySelectorAll(".pricing-details .pricing-col")) {
+        if (/eilat/.test(col.className) || col.querySelector(".eilatprice")) continue;   // מחיר אילת
+        const v = num((col.querySelector(".price") || {}).textContent);
+        if (v && col.classList.contains("is-sale-price")) sale = v; else if (v && reg === null) reg = v;
+      }
+      const cd = c.querySelector("[data-current-date]");
+      const m = sale && cd && (cd.dataset.currentDate || "").match(/^(\d{4})[\/-](\d\d)[\/-](\d\d)/);
+      return {name: ((c.querySelector(".title_product_catalog") || {}).textContent || "").trim(), price: sale || reg,
+              was: sale ? reg : null, until: m ? m.slice(1).join("-") : "", url: a ? a.href : "", oos: false};
+    }).filter((x) => x.name && x.price);
   }
 
   function parseMagento(doc) {
