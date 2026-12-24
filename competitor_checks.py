@@ -377,7 +377,7 @@ def scan_url(url, max_pages=MAX_PAGES) -> tuple[list, str]:
     return out, f"נסרקו {max_pages} דפים ראשונים" if nxt and page > max_pages and max_pages > 1 else ""
 
 
-_PRICE = re.compile(r"(?:₪|ש\"ח)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:₪|ש\"ח)")
+_PRICE = re.compile(r"(?:₪|ש\"ח|\b(?:NIS|ILS)\b)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:₪|ש\"ח|(?:NIS|ILS)\b)", re.I)
 
 
 def _prices(txt) -> list:
