@@ -87,6 +87,7 @@
       }
       for (let i = 0; !job.pages && i < 60 && cards().length < Math.min(total(), 20 * 24); i++) await sleep(1000);
     }
+    if (!root()) cut = true;                         // דף שגיאה (502/500) — לא "אין מוצרים"
     if (!cards().length && root()) empty = /\b0 results|no results|לא נמצאו|אין תוצאות/i.test(root().textContent + document.body.innerText);
     let prev = -1, still = 0;                        // גלילה עד שלא נטענים עוד מוצרים
     for (let i = 0; i < (job.pages ? 2 : 60) && still < 3; i++) {
@@ -103,7 +104,9 @@
               url: a ? a.href.split("?")[0] : "",
               oos: /out of stock|אזל|לא במלאי/i.test(st)};
     }).filter((x) => x.name && x.price);
-    return out.length ? out : parseMagento(document);
+    if (out.length) return out;
+    const alt = parseMagento(document); if (alt.length) cut = false;
+    return alt;
   }
 
   function genericDom() {

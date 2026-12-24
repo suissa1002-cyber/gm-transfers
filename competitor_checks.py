@@ -387,7 +387,8 @@ def ingest(tok, source_id, items, page_url="", cut=False, empty=False) -> dict:
         new = {i["url"] or i["name"] for i in clean}
         if clean:
             store(cid, source_id, clean + [i for i in old if (i["url"] or i["name"]) not in new])
-        _mark(tok, source_id, {"n": len(clean), "error": f"האתר הגביל את הקריאה, נקראו {len(clean)} מוצרים. לנסות שוב בעוד שעה"})
+        _mark(tok, source_id, {"n": len(clean), "error": f"האתר הגביל את הקריאה, נקראו {len(clean)} מוצרים. לנסות שוב בעוד שעה" if clean
+                                else "האתר לא הגיב או הגביל את הקריאה. לנסות שוב בעוד שעה"})
         return {"ok": True, "n": len(clean)}
     if clean:
         store(cid, source_id, clean)

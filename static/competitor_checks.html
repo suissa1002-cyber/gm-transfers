@@ -59,8 +59,8 @@ function modal(h){ $('#box').innerHTML=h; $('#ov').style.display='flex'; const f
 function closeM(){ $('#ov').style.display='none'; }
 $('#ov').addEventListener('mousedown',e=>{ if(e.target.id==='ov') closeM(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') closeM(); });
 
-/* ── תוסף ── KSP, מחסני חשמל ואייבורי נקראים רק דרכו. מ-1.2.3 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
-const NEED='1.2.3', vn=x=>String(x||'0').split('.').reduce((a,n)=>a*1000+(+n||0),0);
+/* ── תוסף ── KSP, מחסני חשמל ואייבורי נקראים רק דרכו. מ-1.2.4 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
+const NEED='1.2.4', vn=x=>String(x||'0').split('.').reduce((a,n)=>a*1000+(+n||0),0);
 const extV=()=>document.documentElement.dataset.gmPriceExt, extOk=()=>vn(extV())>=vn(NEED);
 function extNote(){ if(extOk()) return '';
   const dl='<a href="/static/gm-price-ext.zip">להוריד את התוסף</a>';
@@ -81,7 +81,7 @@ async function hub(){
     <div class="nums">${n(HUB.anker.products,'מוצרים')}${n(HUB.anker.alerts,'חריגים','bad')}</div><div class="mut">סונכרן ${ago(HUB.anker.last)}</div></a>
   ${HUB.checks.map(c=>c.error?`<a class="card ck" href="/competitors/c/${esc(c.id)}"><b>${esc(c.name)}</b><div class="bad">הנתונים לא נטענו</div></a>`:
    `<a class="card ck" href="/competitors/c/${esc(c.id)}"><b>${esc(c.name)}</b> ${c.pending?`<span class="tag w">${c.pending} ממתינים לאישור</span>`:''}<div class="mut">${c.chains.map(esc).join(' · ')}</div>
-    <div class="nums">${n(c.products,'מוצרים')}${n(c.expensive,'אנחנו יקרים','bad')}${n(c.to_check,'לבדיקה','warn')}</div><div class="mut">סונכרן ${ago(c.last)}${c.last&&c.synced<c.sources?` · ${c.synced} מתוך ${c.sources} מקורות`:''}</div></a>`).join('')}
+    <div class="nums">${n(c.products,'מוצרים')}${n(c.expensive,'אנחנו יקרים','bad')}${n(c.to_check,'לבדיקה','warn')}</div><div class="mut">${c.last?'סונכרן ':''}${ago(c.last)}${c.last&&c.synced<c.sources?` · ${c.synced} מתוך ${c.sources} מקורות`:''}</div></a>`).join('')}
   </div>`; }
 
 /* ── יצירה / עריכה ── */
@@ -158,7 +158,7 @@ function draw(){
   const pend=CK.rows.filter(r=>r.plan&&r.plan.status==='pending'), needExt=c.sources.some(s=>CK.chains[s.chain]&&CK.chains[s.chain].mode==='ext');
   app.innerHTML=`<div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${[...c.brands.map(b=>esc(b.name)),...((c.products||[]).length?[c.products.length===1?'מוצר אחד שנבחר':c.products.length+' מוצרים שנבחרו']:[])].join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync('')" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
   ${needExt?extNote():''}
-  <div class="card"><div class="row" style="justify-content:space-between"><span>סונכרן ${ago(last)}</span></div><div id="prog" class="row mut" style="gap:6px 18px;margin-top:6px">${prog()}</div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><span>${last?'סונכרן ':''}${ago(last)}</span></div><div id="prog" class="row mut" style="gap:6px 18px;margin-top:6px">${prog()}</div></div>
   ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מבצעים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}
   <div class="tabs">${Object.entries(T).map(([k,[t,f]])=>`<button class="sm" aria-pressed="${TAB===k}" onclick="TAB='${k}';draw()">${t} (${CK.rows.filter(f).length})</button>`).join('')}</div>
   <div class="card tw" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}<div><button class="link" onclick="sync('${k}')" ${RUN?'disabled':''} aria-label="סנכרן רק את ${esc(CK.chains[k].name)}">סנכרן רק אותה</button></div></th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>

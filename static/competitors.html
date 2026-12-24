@@ -74,7 +74,7 @@ let ST=null;
 function renderExt(){
   const v=document.documentElement.dataset.gmPriceExt;
   const el=document.getElementById('extCard');
-  const NEED='1.2.3';   // גרסת התוסף העדכנית — לעדכן כאן כשמשנים את gm-price-ext
+  const NEED='1.2.4';   // גרסת התוסף העדכנית — לעדכן כאן כשמשנים את gm-price-ext
   const vnum=x=>String(x||'0').split('.').map(n=>+n||0).reduce((a,n)=>a*1000+n,0);
   if(v && vnum(v)<vnum(NEED)){
     const self=vnum(v)>=vnum('1.0.2');   // מגרסה 1.0.2 התוסף יודע לטעון את עצמו מחדש בלחיצה
