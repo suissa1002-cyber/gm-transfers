@@ -34,7 +34,32 @@ label.f{display:block;font-weight:600;margin:14px 0 5px}.chips{display:flex;flex
 .opts{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px}.opts button{display:block;width:100%;text-align:right;background:none;border-radius:0;padding:7px 12px}.opts button:hover{background:var(--soft)}
 .cbx{display:flex;gap:8px;align-items:center;padding:5px 0}.note{background:#fff7e6;border:1px solid #f0cf8a;border-radius:10px;padding:10px 14px;margin-bottom:14px}
 #toast{position:fixed;bottom:84px;right:50%;transform:translateX(50%);background:var(--txt);color:#fff;border-radius:10px;padding:10px 18px;display:none;z-index:60}
-@media(max-width:600px){#box td,#box th{padding:8px 4px;font-size:13px}#box .psp{width:74px!important;padding:8px 6px}}
+/* טבלה שקטה: שמות וקישורים בלי קווים, פעולות משניות באפור */
+.ct a{text-decoration:none}.ct a:hover{text-decoration:underline}.ct td.n a{color:var(--txt);font-weight:600}
+.ct td{padding:12px 8px}.ct tbody tr:hover{background:#fafbfd}.ct tbody tr:last-child td{border-bottom:0}.ct td{font-variant-numeric:tabular-nums}
+.ct .cn{line-height:1.4;margin-top:2px}.ct .cn a{color:var(--txt2)}
+.ct button.link{color:var(--txt2);text-decoration:none;font-size:12px;font-weight:400}.ct button.link:hover{color:var(--blue);text-decoration:underline}
+.ct td.n button.link{color:var(--blue)}.ct td.p{min-width:125px}
+.fresh{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;padding:11px 16px;font-size:13.5px;color:var(--txt2)}.fresh b{color:var(--txt);font-weight:600}
+/* חלון סנכרון מחיר */
+#box.ps{padding:0;max-width:820px;overflow:hidden}
+.ps-h{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}.ps-h h2{margin:0;font-size:17px}.ps-h .mut{font-size:13.5px;flex:1}
+.ps-h button{background:none;padding:0;width:32px;height:32px;font-size:16px;color:var(--txt2)}.ps-h button:hover{background:var(--soft)}
+.ps-s{display:grid;grid-template-columns:auto 1fr;gap:12px 18px;align-items:center;padding:16px 20px;background:#f8fafc;border-bottom:1px solid var(--line)}
+.ps-s>span{font-size:13.5px;color:var(--txt2);white-space:nowrap}.ps-s>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;flex-wrap:wrap;background:#e8edf3;border-radius:9px;padding:3px;gap:2px}
+.seg label{position:relative;cursor:pointer}.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg label>span{display:block;padding:5px 13px;border-radius:7px;font-size:14px;line-height:1.45;white-space:nowrap}.seg small{font-size:12.5px;color:var(--txt2);margin-right:4px;font-variant-numeric:tabular-nums}
+.seg input:checked+span{background:#fff;font-weight:600;box-shadow:0 1px 3px rgba(16,24,40,.18)}.seg input:focus-visible+span{outline:2px solid var(--blue)}.seg input:disabled{cursor:default}.seg input:disabled+span,.seg input:disabled+span small{color:#98a2b0}
+.ps-s input[type=number],.ps-s input[type=date]{height:36px;padding:4px 10px}.ps-s input[type=number]{width:76px;text-align:center}
+.ps-t{max-height:46vh;overflow:auto;padding:0 12px}.ps-t table{font-variant-numeric:tabular-nums}.ps-t th{position:sticky;top:0;background:#fff;z-index:1;font-weight:500;font-size:12.5px}
+.ps-t td{vertical-align:middle;padding:11px 8px}.ps-t tr:last-child td{border-bottom:0}.ps-t td:nth-child(3),.ps-t td:nth-child(4),.ps-t td:nth-child(6){white-space:nowrap}.ps-t .mut{line-height:1.35}
+.ps-t .off td:not(:first-child){opacity:.45}.pin{position:relative;display:inline-block}.pin input{width:104px;height:38px;padding:4px 10px 4px 26px;font-weight:700;direction:ltr;text-align:right}.pin i{position:absolute;left:10px;top:8px;font-style:normal;color:var(--txt2)}
+.ps-f{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}.ps-f .mut{flex:1;line-height:1.4}
+#box input::-webkit-outer-spin-button,#box input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}#box input[type=number]{-moz-appearance:textfield}
+@media(max-width:640px){#ov{padding:12px 8px}.ps-s{grid-template-columns:1fr;gap:6px;padding:14px}.ps-s>div{margin-bottom:8px}.ps-t{max-height:none}.ps-t thead{display:none}
+.ps-t tr{display:grid;grid-template-columns:30px 1fr 1fr 1.2fr;gap:4px 8px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}.ps-t td{border:0;padding:0;white-space:normal!important}.ps-t td:nth-child(2){grid-column:2/-1}.ps-t td:nth-child(3){grid-column:2}
+.ps-t td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--txt2)}.ps-t td:nth-child(6){grid-column:2/-1}.ps-t td:nth-child(6) div{display:inline;margin-right:6px}.ps-f{flex-wrap:wrap;padding:14px}.ps-f .mut{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -44,6 +69,7 @@ label.f{display:block;font-weight:600;margin:14px 0 5px}.chips{display:flex;flex
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nis=v=>v==null?'—':'₪'+(+v).toLocaleString('he-IL',{maximumFractionDigits:2});
+const short=t=>t.length<=52?t:t.slice(0,52).replace(/\s+\S*$/,'')+'…';
 const dt=d=>d?d.split('-').reverse().join('/'):'';
 const ago=ts=>{ if(!ts) return 'עוד לא סונכרן'; const m=Math.round((Date.now()/1000-ts)/60); return m<1?'עכשיו':m<60?`לפני ${m} דק׳`:m<1440?`לפני ${Math.round(m/60)} שע׳`:`לפני ${Math.round(m/1440)} ימים`; };
 const safeUrl=u=>/^https:\/\//.test(u||'')?esc(u):'#';
@@ -56,7 +82,7 @@ async function api(path,method,body){
   const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(typeof j.detail==='string'?j.detail:'הפעולה נכשלה, נסה שוב'); return j; }
 let tt; function toast(t){ const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>e.style.display='none',4500); }
 const fail=e=>{ if(e.message!=='auth') toast(e.message); };
-function modal(h){ $('#box').innerHTML=h; $('#ov').style.display='flex'; const f=$('#box input,#box button'); f&&f.focus(); }
+function modal(h,cls){ $('#box').className=cls||''; $('#box').innerHTML=h; $('#ov').style.display='flex'; const f=$('#box input,#box button'); f&&f.focus(); }
 function closeM(){ $('#ov').style.display='none'; }
 $('#ov').addEventListener('mousedown',e=>{ if(e.target.id==='ov') closeM(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') closeM(); });
 
@@ -148,8 +174,8 @@ function cell(r,k){ const x=r.chains[k]||{};
   if(x.state==='excluded') return `<span class="mut">סומן לא תואם</span><div><button class="link" onclick="ovr(${r.id},'${k}',null)">בטל</button></div>`;
   if(x.state==='gone') return `<span class="mut">לא הופיע בסריקה האחרונה</span><div><button class="link" onclick="ovr(${r.id},'${k}',null)">חזור לאוטומטי</button></div>`;
   const pr=(y)=>`<span class="pr">${y.approx?'כ-':''}${nis(y.price)}</span>${y.was?` <s>${nis(y.was)}</s>`:''}${y.oos?' <span class="warn">אזל</span>':''}`;
-  const ln=y=>`<div class="mut"><a href="${safeUrl(y.url)}" target="_blank" rel="noopener">${esc(y.name.slice(0,70))}</a></div>`;
-  if(x.state==='check') return `<span class="tag w">אותו מוצר?</span>${x.cands.slice(0,3).map(y=>`<div style="margin-top:5px">${pr(y)}${ln(y)}${y.url?`<button class="sm" data-id="${r.id}" data-ch="${k}" data-url="${esc(y.url)}" onclick="ovr(+this.dataset.id,this.dataset.ch,this.dataset.url)">כן</button>`:''}</div>`).join('')}<button class="link" onclick="ovr(${r.id},'${k}','none')">אף אחד לא מתאים</button>`;
+  const ln=(y,full)=>`<div class="mut cn" title="${esc(y.name)}"><a href="${safeUrl(y.url)}" target="_blank" rel="noopener">${esc(full?y.name:short(y.name))}</a></div>`;
+  if(x.state==='check') return `<span class="tag w">אותו מוצר?</span>${x.cands.slice(0,3).map(y=>`<div style="margin-top:5px">${pr(y)}${ln(y,true)}${y.url?`<button class="sm" data-id="${r.id}" data-ch="${k}" data-url="${esc(y.url)}" onclick="ovr(+this.dataset.id,this.dataset.ch,this.dataset.url)">כן</button>`:''}</div>`).join('')}<button class="link" onclick="ovr(${r.id},'${k}','none')">אף אחד לא מתאים</button>`;
   return `${pr(x)}${x.until?`<div class="mut">המבצע עד ${dt(x.until)}</div>`:''}${ln(x)}<button class="link" onclick="ovr(${r.id},'${k}',${x.manual?'null':"'none'"})">${x.manual?'חזור לאוטומטי':'לא תואם'}</button>`; }
 function planCell(r){ const p=r.plan; if(!p) return '';
   const what=p.mode==='price'?nis(p.price):`${nis(p.price)} עד ${dt(p.until)}`, oth=p.other?`<div class="mut">${p.other} גרסאות במחיר אחר לא השתנו</div>`:'';
@@ -161,17 +187,19 @@ function draw(){
   const pend=CK.rows.filter(r=>r.plan&&r.plan.status==='pending'), needExt=c.sources.some(s=>CK.chains[s.chain]&&CK.chains[s.chain].mode==='ext');
   app.innerHTML=`<div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${[...c.brands.map(b=>esc(b.name)),...((c.products||[]).length?[c.products.length===1?'מוצר אחד שנבחר':c.products.length+' מוצרים שנבחרו']:[])].join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync('')" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
   ${needExt?extNote():''}
-  <div class="card"><div class="row" style="justify-content:space-between"><span>${last?'סונכרן ':''}${ago(last)}</span></div><div id="prog" class="row mut" style="gap:6px 18px;margin-top:6px">${prog()}</div></div>
+  <div class="card fresh"><b>${RUN?'מסנכרן':(last?'סונכרן ':'')+ago(last)}</b><div id="prog" style="display:contents">${prog()}</div></div>
   ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מחירים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}
   <div class="tabs">${Object.entries(T).map(([k,[t,f]])=>`<button class="sm" aria-pressed="${TAB===k}" onclick="TAB='${k}';draw()">${t} (${CK.rows.filter(f).length})</button>`).join('')}</div>
-  <div class="card tw" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}<div><button class="link" onclick="sync('${k}')" ${RUN?'disabled':''} aria-label="סנכרן רק את ${esc(CK.chains[k].name)}">סנכרן רק אותה</button></div></th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>
+  <div class="card tw ct" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}<div><button class="link" onclick="sync('${k}')" ${RUN?'disabled':''} aria-label="סנכרן רק את ${esc(CK.chains[k].name)}">↻ סנכרן</button></div></th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>
   ${rows.map(r=>`<tr><td><input type="checkbox" aria-label="בחר" ${SEL.has(r.id)?'checked':''} onchange="this.checked?SEL.add(${r.id}):SEL.delete(${r.id});bar()"></td>
-   <td class="n"><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>${r.stock?'':' <span class="bad mut">אזל אצלנו</span>'}${planCell(r)}</td>
+   <td class="n"><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>${r.stock?'':' <span class="bad mut">אזל אצלנו</span>'}${r.plan?`<div style="margin-top:5px">${planCell(r)}</div>`:''}</td>
    <td><span class="pr">${nis(r.price)}</span>${r.regular&&r.price<r.regular?`<br><s>${nis(r.regular)}</s>`:''}${r.until?`<div class="mut">עד ${dt(r.until)}</div>`:''}</td>
    ${ks.map(k=>`<td class="p">${cell(r,k)}</td>`).join('')}
    <td>${r.gap==null?'<span class="mut">—</span>':r.gap>.5?`<b class="bad">יקרים ב-${nis(r.gap)}</b>`:r.gap<-.5?`<span class="ok">זולים ב-${nis(-r.gap)}</span>`:'אותו מחיר'}${r.low?`<div class="mut">${esc(CK.chains[r.low_chain].name)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="${ks.length+4}" class="mut" style="padding:24px;text-align:center">${CK.rows.length?'אין מוצרים בסינון הזה':'עוד לא היה סנכרון. לחיצה על "סנכרן את הבדיקה הזו" תביא את המוצרים והמחירים.'}</td></tr>`}
   </tbody></table></div>`; bar(); }
 function prog(){
+  if(!RUN) return Object.entries(CK.chains).map(([k,c])=>{ const L=CK.check.sources.filter(s=>s.chain===k), F=L.map(s=>CK.fresh[s.id]).filter(Boolean), miss=L.length-F.length;
+    return `<span>${esc(c.name)} ${F.length?F.reduce((a,f)=>a+f.n,0).toLocaleString('he-IL')+' מוצרים':'עוד לא נסרק'}${F.length&&miss?` <span class="warn">(${miss} דפים לא נסרקו)</span>`:''}</span>`; }).join('');
   // חיפושים לפי מוצר מסוכמים בשורה אחת לכל רשת
   const P={}; CK.check.sources.filter(s=>s.pid).forEach(s=>(P[s.chain]=P[s.chain]||[]).push(s));
   const sum=Object.entries(P).map(([k,L])=>{ const on=RUN&&L.some(s=>RUN.ids.includes(s.id)), got=on?L.map(s=>RUN.got[s.id]).filter(Boolean):[], bad=got.filter(x=>x.error), scanned=L.filter(s=>CK.fresh[s.id]).length;
@@ -210,26 +238,25 @@ function psWhy(r,k){ const x=r.chains[k]||{}; return x.state==='check'||(k==='lo
 function psCalc(b){ const a=Math.max(0,+PS.amt||0), d=PS.unit==='pct'?b*a/100:a; return PS.dir==='same'?b:PS.dir==='down'?Math.floor(b-d+1e-6):Math.ceil(b+d-1e-6); }
 function priceSync(){ const L=CK.rows.filter(r=>SEL.has(r.id)), ks=Object.keys(CK.chains), n=k=>L.filter(r=>psBase(r,k)).length;
   PS={L,chain:'low',dir:'down',amt:1,unit:'ils',until:''};
-  const rb=(g,v,t,on,dis)=>`<label class="cbx" style="padding:3px 0"><input type="radio" name="${g}" value="${v}" ${on?'checked':''} ${dis?'disabled':''} onchange="psRead()"> ${t}</label>`;
-  modal(`<h2>סנכרון מחיר ל-${L.length===1?'מוצר אחד':L.length+' מוצרים'}</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 24px">
-  <div><label class="f">לפי המחיר של</label>${rb('psc','low','הזול ביותר',true)}${ks.map(k=>rb('psc',k,`${esc(CK.chains[k].name)} <span class="mut">${n(k)?(L.length>1?`נמצא ל-${n(k)} מתוך ${L.length}`:nis(psBase(L[0],k).price)):'לא נמצא'}</span>`,false,!n(k))).join('')}</div>
-  <div><label class="f">המחיר שלנו יהיה</label>${rb('psd','same','אותו מחיר')}${rb('psd','down','זול יותר',true)}${rb('psd','up','יקר יותר')}
-    <div class="row" style="margin-top:6px"><span>ב-</span><input type="number" id="psa" value="1" min="0" step="1" aria-label="בכמה" style="width:85px" oninput="psRead()"><select id="psu" aria-label="יחידה" onchange="psRead()"><option value="ils">₪</option><option value="pct">%</option></select></div></div>
-  <div><label class="f">לכמה זמן</label>${rb('pst','price','מחיר קבוע',true)}${rb('pst','sale','מבצע עד תאריך')}<input type="date" id="psq" min="${iso(new Date())}" aria-label="המבצע עד" onchange="psRead()" style="display:none"></div></div>
-  <div class="tw" style="margin-top:14px"><table><thead><tr><th></th><th>מוצר</th><th>היום אצלנו</th><th>אצל המתחרה</th><th>המחיר החדש</th></tr></thead><tbody id="psb"></tbody></table></div>
-  <p class="mut">אין ב-GreenOS מחירי עלות, ולכן אין אזהרה על מכירה בהפסד. המחיר בקופה לא משתנה.</p>
-  <div class="row"><button class="pri" id="psgo" onclick="psGo(this)"></button><button onclick="closeM()">ביטול</button></div>`); psRead(); }
+  const rb=(g,v,t,on,dis)=>`<label><input type="radio" name="${g}" value="${v}" ${on?'checked':''} ${dis?'disabled':''} onchange="psRead()"><span>${t}</span></label>`;
+  modal(`<div class="ps-h"><h2>סנכרון מחיר</h2><span class="mut">${L.length===1?'מוצר אחד':L.length+' מוצרים'}</span><button onclick="closeM()" aria-label="סגור">✕</button></div>
+  <div class="ps-s">
+  <span>לפי המחיר של</span><div><div class="seg" role="radiogroup" aria-label="לפי המחיר של">${rb('psc','low','הזול ביותר',true)}${ks.map(k=>rb('psc',k,`${esc(CK.chains[k].name)} <small>${n(k)?(L.length>1?`${n(k)}/${L.length}`:nis(psBase(L[0],k).price)):'אין'}</small>`,false,!n(k))).join('')}</div></div>
+  <span>המחיר שלנו</span><div><div class="seg" role="radiogroup" aria-label="המחיר שלנו">${rb('psd','down','זול יותר',true)}${rb('psd','same','אותו מחיר')}${rb('psd','up','יקר יותר')}</div><span id="psx" class="row" style="gap:8px">ב-<input type="number" id="psa" value="1" min="0" step="1" aria-label="בכמה" oninput="psRead()"><span class="seg" role="radiogroup" aria-label="יחידה">${rb('psu','ils','₪',true)}${rb('psu','pct','%')}</span></span></div>
+  <span>תוקף</span><div><div class="seg" role="radiogroup" aria-label="תוקף">${rb('pst','price','מחיר קבוע',true)}${rb('pst','sale','מבצע עד תאריך')}</div><input type="date" id="psq" min="${iso(new Date())}" aria-label="המבצע עד" onchange="psRead()" style="display:none"></div></div>
+  <div class="ps-t"><table><thead><tr><th></th><th>מוצר</th><th>היום</th><th>מתחרה</th><th>מחיר חדש</th><th>שינוי</th></tr></thead><tbody id="psb"></tbody></table></div>
+  <div class="ps-f"><span class="mut">המחיר בקופה לא משתנה. אין בדיקה מול מחיר העלות.</span><button onclick="closeM()">ביטול</button><button class="pri" id="psgo" onclick="psGo(this)"></button></div>`,'ps'); psRead(); }
 function psRead(){ const v=n=>document.querySelector(`[name=${n}]:checked`).value;
-  Object.assign(PS,{chain:v('psc'),dir:v('psd'),mode:v('pst'),amt:$('#psa').value,unit:$('#psu').value,until:$('#psq').value});
-  $('#psa').disabled=$('#psu').disabled=PS.dir==='same'; $('#psq').style.display=PS.mode==='sale'?'':'none';
+  Object.assign(PS,{chain:v('psc'),dir:v('psd'),mode:v('pst'),amt:$('#psa').value,unit:v('psu'),until:$('#psq').value});
+  $('#psx').style.display=PS.dir==='same'?'none':''; $('#psq').style.display=PS.mode==='sale'?'':'none';
   $('#psb').innerHTML=PS.L.map(r=>{ const b=psBase(r,PS.chain); 
-    if(!b) return `<tr><td></td><td>${esc(r.name)}</td><td>${nis(r.price)}</td><td colspan="2" class="mut">${psWhy(r,PS.chain)}</td></tr>`;
+    if(!b) return `<tr class="off"><td></td><td>${esc(r.name)}</td><td data-l="היום">${nis(r.price)}</td><td colspan="3" class="mut">${psWhy(r,PS.chain)}</td></tr>`;
     const p=psCalc(b.price);
-    return `<tr><td><input type="checkbox" class="psk" value="${r.id}" ${b.oos?'':'checked'} aria-label="לעדכן" onchange="psCnt()"></td><td>${esc(r.name)}${r.type==='variable'?'<div class="mut">רק גרסאות שהמחיר שלהן היום '+nis(r.price)+'</div>':''}</td><td>${nis(r.price)}</td><td>${b.approx?'כ-':''}${nis(b.price)}<div class="mut">${esc(b.name)}${b.oos?' · אזל אצלם':''}</div></td><td><input type="number" class="psp" data-id="${r.id}" data-now="${r.price||0}" value="${p}" min="1" aria-label="המחיר החדש" style="width:100px" oninput="psCnt()"><div class="mut" id="psn${r.id}"></div></td></tr>`; }).join(''); psCnt(); }
+    return `<tr><td><input type="checkbox" class="psk" value="${r.id}" ${b.oos?'':'checked'} aria-label="לעדכן" onchange="psCnt()"></td><td>${esc(r.name)}${r.type==='variable'?'<div class="mut">רק גרסאות שמחירן היום '+nis(r.price)+'</div>':''}</td><td data-l="היום">${nis(r.price)}</td><td data-l="מתחרה">${b.approx?'כ-':''}${nis(b.price)}<div class="mut">${PS.chain==='low'?esc(b.name):''}${b.oos?' אזל אצלם':''}</div></td><td data-l="מחיר חדש"><span class="pin"><i>₪</i><input type="number" class="psp" data-id="${r.id}" data-now="${r.price||0}" value="${p}" min="1" aria-label="המחיר החדש" oninput="psCnt()"></span></td><td id="psn${r.id}"></td></tr>`; }).join(''); psCnt(); }
 function psPick(){ return [...document.querySelectorAll('.psp')].map(i=>{ const id=+i.dataset.id, now=+i.dataset.now, p=+i.value, on=document.querySelector(`.psk[value="${id}"]`).checked;
     const bad=!(p>=1)?'מחיר לא תקין':p===now?'זה כבר המחיר היום':PS.mode==='sale'&&p>=now?'מבצע חייב להיות נמוך מהמחיר היום':''; return {id,now,p,on,bad}; }); }
-function psCnt(){ const A=psPick(); A.forEach(x=>{ const pc=x.now?Math.round(Math.abs(x.p-x.now)/x.now*100):0; $('#psn'+x.id).innerHTML=x.bad?`<span class="warn">${x.bad}</span>`:`<span class="${x.p<x.now&&pc>=40?'bad':''}">${x.p<x.now?'ירידה':'עלייה'} של ${nis(Math.round(Math.abs(x.p-x.now)*100)/100)} (${pc}%)</span>`; });
+function psCnt(){ const A=psPick(); A.forEach(x=>{ const pc=x.now?Math.round(Math.abs(x.p-x.now)/x.now*100):0; const el=$('#psn'+x.id), d=nis(Math.round(Math.abs(x.p-x.now)*100)/100); el.closest('tr').classList.toggle('off',!x.on);
+    el.innerHTML=x.bad?`<span class="warn mut" style="white-space:normal">${x.bad}</span>`:`<b class="${x.p<x.now&&pc>=40?'bad':''}"><bdi dir="ltr">${x.p<x.now?'−':'+'}${pc}%</bdi></b><div class="mut">${d} ${x.p<x.now?'פחות':'יותר'}</div>`; });
   const n=A.filter(x=>x.on&&!x.bad).length, b=$('#psgo'); b.disabled=!n||(PS.mode==='sale'&&!PS.until); b.textContent=PS.mode==='sale'&&!PS.until?'צריך לבחור תאריך סיום':n===1?'עדכן מחיר אחד באתר':`עדכן ${n} מחירים באתר`; }
 async function psGo(b){ const A=psPick().filter(x=>x.on&&!x.bad), who=PS.chain==='low'?'הזול ביותר':CK.chains[PS.chain].name, off=PS.unit==='pct'?PS.amt+'%':'₪'+PS.amt;
   const rule=PS.dir==='same'||!+PS.amt?`כמו ${who}`:`${PS.dir==='down'?'זול':'יקר'} ב-${off} לפי ${who}`; b.disabled=true; b.textContent='מעדכן…';
