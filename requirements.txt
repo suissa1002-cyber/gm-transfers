@@ -16,3 +16,5 @@ anthropic>=0.105.2
 pillow-heif>=0.18.0
 # QR למעבר צילום מהמחשב לטלפון (חשבונית ספק)
 segno>=1.6.1
+# סריקת דפי חיפוש של מתחרים (competitor_checks)
+beautifulsoup4==4.12.3

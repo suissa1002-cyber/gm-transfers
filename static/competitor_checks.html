@@ -1,0 +1,201 @@
+<!doctype html>
+<html dir="rtl" lang="he">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מחירי מתחרים · GreenOS</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--line:rgba(16,24,40,.12);--txt:#10151d;--txt2:#55606f;--green:#0d8a47;--red:#c9353a;--amber:#9a5f00;--blue:#2459c9;--soft:#eaeff5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:20px 20px 120px}
+h1{font-size:23px;margin:0}h2{font-size:18px;margin:0 0 10px}.sub{color:var(--txt2);margin:4px 0 18px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.ck{display:block;color:inherit;text-decoration:none;margin:0}.ck:hover,.ck:focus-visible{border-color:var(--green);outline:none}
+.ck b{font-size:17px}.ck .nums{display:flex;gap:18px;margin:12px 0 8px}.ck .nums div{font-size:12.5px;color:var(--txt2)}.ck .nums strong{display:block;font-size:20px;color:var(--txt);line-height:1.2}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:9px;padding:9px 15px;cursor:pointer;background:var(--soft);color:var(--txt)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button.pri{background:var(--green);color:#fff;font-weight:700}button:disabled{opacity:.5;cursor:default}button.sm{padding:4px 10px;font-size:13px}button.link{background:none;padding:0;color:var(--blue);text-decoration:underline;font-size:13px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th{color:var(--txt2);font-weight:600;font-size:13px;white-space:nowrap}td.p{min-width:135px;max-width:200px}td.n{min-width:230px}
+.mut{color:var(--txt2);font-size:12.5px}.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--amber)}.pr{font-weight:700;font-size:15.5px}
+s{color:var(--txt2);font-size:12.5px}a{color:var(--blue)}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;background:var(--soft)}.tag.w{background:#fff1d6;color:var(--amber)}.tag.g{background:#dff5e8;color:#0a6b37}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button[aria-pressed=true]{background:var(--txt);color:#fff}
+input,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--txt)}input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:var(--green)}
+input.ltr{direction:ltr;text-align:left}
+#bar{position:fixed;bottom:0;right:0;left:0;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(16,24,40,.08);padding:12px 20px;display:none;z-index:20}
+#bar>div{max-width:1200px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#ov{position:fixed;inset:0;background:rgba(16,21,29,.45);display:none;justify-content:center;align-items:flex-start;overflow:auto;padding:32px 12px;z-index:50}
+#box{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:760px}
+label.f{display:block;font-weight:600;margin:14px 0 5px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.chip{background:#dff5e8;border-radius:8px;padding:4px 10px}.chip button{background:none;padding:0 4px 0 0;color:var(--txt2)}
+.opts{max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px}.opts button{display:block;width:100%;text-align:right;background:none;border-radius:0;padding:7px 12px}.opts button:hover{background:var(--soft)}
+.cbx{display:flex;gap:8px;align-items:center;padding:5px 0}.note{background:#fff7e6;border:1px solid #f0cf8a;border-radius:10px;padding:10px 14px;margin-bottom:14px}
+#toast{position:fixed;bottom:84px;right:50%;transform:translateX(50%);background:var(--txt);color:#fff;border-radius:10px;padding:10px 18px;display:none;z-index:60}
+</style>
+</head>
+<body>
+<main id="app"><p class="mut">טוען…</p></main>
+<div id="bar"></div><div id="ov"><div id="box" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nis=v=>v==null?'—':'₪'+(+v).toLocaleString('he-IL',{maximumFractionDigits:2});
+const dt=d=>d?d.split('-').reverse().join('/'):'';
+const ago=ts=>{ if(!ts) return 'עוד לא סונכרן'; const m=Math.round((Date.now()/1000-ts)/60); return m<1?'עכשיו':m<60?`לפני ${m} דק׳`:m<1440?`לפני ${Math.round(m/60)} שע׳`:`לפני ${Math.round(m/1440)} ימים`; };
+const safeUrl=u=>/^https:\/\//.test(u||'')?esc(u):'#';
+function authH(h){ const k=localStorage.getItem('tr_admin_key')||'';
+  if(k.startsWith('u:')){ h['X-User-Token']=k.slice(2); const d=localStorage.getItem('tr_device'); if(d) h['X-Device-Token']=d; }
+  else if(k && /^[\x00-\xFF]*$/.test(k)) h['X-Admin-Key']=k; return h; }
+async function api(path,method,body){
+  const r=await fetch('/api/competitors/'+path,{method:method||'GET',headers:authH({'Content-Type':'application/json'}),body:body?JSON.stringify(body):undefined});
+  if(r.status===401){ app.innerHTML='<div class="card">צריך להתחבר ל-GreenOS. <a href="/">לכניסה</a>, ואז לחזור לכאן.</div>'; throw new Error('auth'); }
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(typeof j.detail==='string'?j.detail:'הפעולה נכשלה, נסה שוב'); return j; }
+let tt; function toast(t){ const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>e.style.display='none',4500); }
+const fail=e=>{ if(e.message!=='auth') toast(e.message); };
+function modal(h){ $('#box').innerHTML=h; $('#ov').style.display='flex'; const f=$('#box input,#box button'); f&&f.focus(); }
+function closeM(){ $('#ov').style.display='none'; }
+$('#ov').addEventListener('mousedown',e=>{ if(e.target.id==='ov') closeM(); }); addEventListener('keydown',e=>{ if(e.key==='Escape') closeM(); });
+
+/* ── תוסף ── KSP ומחסני חשמל נקראים רק דרכו. מ-1.2.0 הוא קורא גם מחיר מבצע; גרסה ישנה הייתה מציגה מחיר רגיל כאילו הוא המחיר. */
+const NEED='1.2.0', vn=x=>String(x||'0').split('.').reduce((a,n)=>a*1000+(+n||0),0);
+const extV=()=>document.documentElement.dataset.gmPriceExt, extOk=()=>vn(extV())>=vn(NEED);
+function extNote(){ if(extOk()) return '';
+  const dl='<a href="/static/gm-price-ext.zip">להוריד את התוסף</a>';
+  return extV()?`<div class="note"><b>יש גרסה חדשה לתוסף</b> שקוראת גם מחירי מבצע (מותקנת ${esc(extV())}). <button class="sm" onclick="window.postMessage({type:'gm-ext-reload'},'*');setTimeout(()=>location.reload(),2500)">עדכן עכשיו</button>
+    <div class="mut">אם ההודעה חוזרת: ${dl}, לפתוח את ה-zip במקום התיקייה הקודמת וללחוץ שוב.</div></div>`
+  :`<div class="note"><b>KSP ומחסני חשמל נקראים דרך תוסף Chrome, והוא לא מותקן במחשב הזה.</b>
+    <ol style="margin:6px 0 0;padding-right:20px"><li>${dl} ולפתוח את ה-zip.</li><li>ב-<code>chrome://extensions</code> להדליק "מצב מפתח", ואז "טעינת פריט לא ארוז" ולבחור את התיקייה <code>gm-price-ext</code>.</li><li>לרענן את הדף.</li></ol>
+    <div class="mut">באג, אייבורי ואתרים שמוסיפים לבד עובדים גם בלי התוסף.</div></div>`; }
+
+/* ── עמוד ראשי ── */
+let HUB, CK=null, SEL=new Set(), TAB='all', RUN=null;
+async function hub(){
+  HUB=await api('hub');
+  const n=(v,t,c)=>`<div><strong class="${v&&c||''}">${v}</strong>${t}</div>`;
+  app.innerHTML=`<div class="top"><div><h1>מחירי מתחרים</h1><p class="sub">כל בדיקה עומדת בפני עצמה: מוצרים, רשתות וסנכרון משלה.</p></div><button class="pri" onclick="editCheck()">+ בדיקה חדשה</button></div>
+  ${extNote()}<div class="grid">
+  <a class="card ck" href="/competitors/anker"><b>Anker ו-eufy</b> <span class="tag g">מחיר אוטומטי</span><div class="mut">KSP · מחסני חשמל · המילטון</div>
+    <div class="nums">${n(HUB.anker.products,'מוצרים')}${n(HUB.anker.alerts,'חריגים','bad')}</div><div class="mut">סונכרן ${ago(HUB.anker.last)}</div></a>
+  ${HUB.checks.map(c=>c.error?`<a class="card ck" href="/competitors/c/${esc(c.id)}"><b>${esc(c.name)}</b><div class="bad">הנתונים לא נטענו</div></a>`:
+   `<a class="card ck" href="/competitors/c/${esc(c.id)}"><b>${esc(c.name)}</b> ${c.pending?`<span class="tag w">${c.pending} ממתינים לאישור</span>`:''}<div class="mut">${c.chains.map(esc).join(' · ')}</div>
+    <div class="nums">${n(c.products,'מוצרים')}${n(c.expensive,'אנחנו יקרים','bad')}${n(c.to_check,'לבדיקה','warn')}</div><div class="mut">סונכרן ${ago(c.last)}${c.last&&c.synced<c.sources?` · ${c.synced} מתוך ${c.sources} מקורות`:''}</div></a>`).join('')}
+  </div>`; }
+
+/* ── יצירה / עריכה ── */
+let ED;
+async function editCheck(c){
+  try{ if(!HUB) HUB=await api('hub'); const B=(await api('brands')).brands;
+  ED={c:c||null,all:B,brands:c?[...c.brands]:[],src:c?c.sources.map(s=>({...s})):null,sites:[]}; drawEdit(c?c.name:''); }catch(e){ fail(e); } }
+function drawEdit(name){
+  const c=ED.c, ch=HUB.chains;
+  modal(`<h2>${c?'עריכת הבדיקה':'בדיקה חדשה'}</h2>
+  <label class="f" for="eb">יצרנים</label><div class="chips" id="chips"></div><input id="eb" placeholder="חיפוש יצרן, למשל JBL" autocomplete="off" style="width:100%"><div id="opts"></div>
+  <label class="f" for="en">שם הבדיקה</label><input id="en" value="${esc(name)}" style="width:100%" placeholder="למשל: מותגי גיימינג">
+  ${c?`<label class="f">דפי הסריקה</label><div class="tw"><table><tbody id="srcs"></tbody></table></div>
+     <div class="row" style="margin-top:8px"><select id="addc" aria-label="רשת">${Object.entries(ch).filter(([k,x])=>x.search).map(([k,x])=>`<option value="${k}">${esc(x.name)}</option>`).join('')}</select><button class="sm" onclick="addSrc()">+ הוסף רשת לכל היצרנים</button></div>`
+   :`<label class="f">מול מי להשוות</label>${Object.entries(ch).filter(([k,x])=>x.search).map(([k,x])=>`<label class="cbx"><input type="checkbox" name="ch" value="${k}" ${['ksp','payngo'].includes(k)?'checked':''}> ${esc(x.name)} <span class="mut">${x.mode==='ext'?'דרך התוסף':'נסרק לבד'}</span></label>`).join('')}`}
+  <label class="f" for="su">אתר אחר</label><div class="mut">לפתוח באתר את דף החיפוש או הקטגוריה של היצרן, ולהדביק כאן את הכתובת.</div>
+  <div class="row" style="margin-top:5px"><input id="sn" placeholder="שם האתר" aria-label="שם האתר" style="width:140px"><input id="su" class="ltr" placeholder="https://" style="flex:1;min-width:220px"><button onclick="testSite(this)">בדוק והוסף</button></div><div id="sites"></div>
+  <div class="row" style="margin-top:20px"><button class="pri" onclick="saveCheck(this)">${c?'שמור':'צור בדיקה'}</button><button onclick="closeM()">ביטול</button>${c?'<span style="flex:1"></span><button class="link bad" onclick="archiveCheck()">הסר את הבדיקה</button>':''}</div>`);
+  chips(); if(c) srcs(); sites();
+  $('#eb').oninput=()=>{ const q=$('#eb').value.trim().toLowerCase(); $('#opts').innerHTML=q?`<div class="opts">${ED.all.filter(b=>b.name.toLowerCase().includes(q)&&!ED.brands.some(x=>x.id===b.id)).slice(0,20).map(b=>`<button onclick="pick(${b.id})">${esc(b.name)}</button>`).join('')||'<div class="mut" style="padding:8px 12px">אין יצרן כזה באתר</div>'}</div>`:''; }; }
+function pick(id){ ED.brands.push(ED.all.find(b=>b.id===id)); $('#eb').value=''; $('#opts').innerHTML=''; chips(); $('#eb').focus(); }
+function chips(){ $('#chips').innerHTML=ED.brands.map((b,i)=>`<span class="chip">${esc(b.name)}<button aria-label="הסר ${esc(b.name)}" onclick="ED.brands.splice(${i},1);chips()">✕</button></span>`).join(''); }
+function srcs(){ $('#srcs').innerHTML=ED.src.map((s,i)=>`<tr><td style="white-space:nowrap">${esc((HUB.chains[s.chain]||{}).name||s.chain)}</td><td><input class="ltr" style="width:100%;min-width:260px" aria-label="כתובת" value="${esc(s.url)}" onchange="ED.src[${i}].url=this.value.trim()"></td><td><button class="sm" onclick="ED.src.splice(${i},1);srcs()">הסר</button></td></tr>`).join('')||'<tr><td class="mut">אין מקורות</td></tr>'; }
+function addSrc(){ const k=$('#addc').value,x=HUB.chains[k]; for(const b of ED.brands){ const url=x.search.replace('{q}',encodeURIComponent(b.name.toLowerCase())); if(!ED.src.some(s=>s.url===url)) ED.src.push({chain:k,url,label:x.name+' · '+b.name}); } srcs(); }
+function sites(){ $('#sites').innerHTML=ED.sites.map((s,i)=>`<div class="row" style="margin-top:6px"><span class="ok">✓ ${esc(s.name)}</span><span class="mut">${esc(s.info)}</span><button class="sm" onclick="ED.sites.splice(${i},1);sites()">הסר</button></div>`).join(''); }
+async function testSite(b){ const url=$('#su').value.trim(); b.disabled=true; b.textContent='בודק…';
+  try{ const r=await api('test-source','POST',{url});
+    if(!r.ok) toast('לא הצלחתי לקרוא מוצרים מהדף'+(r.note?': '+r.note:''));
+    else { ED.sites.push({name:$('#sn').value.trim()||new URL(url).hostname.replace('www.',''),url,info:r.ext?'ייקרא דרך התוסף':`${r.n} מוצרים בדף הראשון, למשל ${r.sample[0].name.slice(0,45)} ב-${nis(r.sample[0].price)}`}); $('#su').value=$('#sn').value=''; sites(); } }
+  catch(e){ fail(e); } b.disabled=false; b.textContent='בדוק והוסף'; }
+async function saveCheck(b){ b.disabled=true;
+  try{ const chains=[...document.querySelectorAll('[name=ch]:checked')].map(x=>x.value);
+    const r=await api('checks','POST',{id:ED.c&&ED.c.id,name:$('#en').value.trim()||ED.brands.map(x=>x.name).join(', ').slice(0,60),brands:ED.brands,chains,sources:ED.src,sites:ED.sites});
+    if(ED.c){ closeM(); await load(); } else location.href='/competitors/c/'+r.id; }
+  catch(e){ fail(e); b.disabled=false; } }
+async function archiveCheck(){ if(!confirm('להסיר את הבדיקה מהרשימה? מחירים שכבר עודכנו באתר לא ישתנו.')) return; try{ await api('checks/'+ED.c.id,'DELETE'); location.href='/competitors'; }catch(e){ fail(e); } }
+
+/* ── עמוד בדיקה ── */
+const cid=(location.pathname.match(/\/competitors\/c\/([\w-]+)/)||[])[1];
+const T={all:['הכול',r=>true],exp:['אנחנו יקרים',r=>(r.gap||0)>.5],promo:['במבצע אצלם',r=>Object.values(r.chains).some(x=>x.state==='ok'&&x.was)],check:['לבדיקה',r=>r.check],plan:['ממתין לאישור',r=>r.plan&&['pending','partial','applying'].includes(r.plan.status)],live:['מבצעים פעילים',r=>r.plan&&r.plan.status==='live'],none:['לא נמצאו',r=>!Object.values(r.chains).some(x=>['ok','check'].includes(x.state))]};
+async function load(){ CK=await api('checks/'+cid); draw(); }
+function cell(r,k){ const x=r.chains[k]||{};
+  if(x.state==='nodata') return '<span class="mut">עוד לא נסרק</span>';
+  if(x.state==='none') return `<span class="mut">לא נמצא</span><div><button class="link" onclick="ovrUrl(${r.id},'${k}')">קישור ידני</button></div>`;
+  if(x.state==='excluded') return `<span class="mut">סומן לא תואם</span><div><button class="link" onclick="ovr(${r.id},'${k}',null)">בטל</button></div>`;
+  if(x.state==='gone') return `<span class="mut">לא הופיע בסריקה האחרונה</span><div><button class="link" onclick="ovr(${r.id},'${k}',null)">חזור לאוטומטי</button></div>`;
+  const pr=(y)=>`<span class="pr">${y.approx?'כ-':''}${nis(y.price)}</span>${y.was?` <s>${nis(y.was)}</s>`:''}${y.oos?' <span class="warn">אזל</span>':''}`;
+  const ln=y=>`<div class="mut"><a href="${safeUrl(y.url)}" target="_blank" rel="noopener">${esc(y.name.slice(0,70))}</a></div>`;
+  if(x.state==='check') return `<span class="tag w">אותו מוצר?</span>${x.cands.slice(0,3).map(y=>`<div style="margin-top:5px">${pr(y)}${ln(y)}${y.url?`<button class="sm" data-id="${r.id}" data-ch="${k}" data-url="${esc(y.url)}" onclick="ovr(+this.dataset.id,this.dataset.ch,this.dataset.url)">כן</button>`:''}</div>`).join('')}<button class="link" onclick="ovr(${r.id},'${k}','none')">אף אחד לא מתאים</button>`;
+  return `${pr(x)}${x.until?`<div class="mut">המבצע עד ${dt(x.until)}</div>`:''}${ln(x)}<button class="link" onclick="ovr(${r.id},'${k}',${x.manual?'null':"'none'"})">${x.manual?'חזור לאוטומטי':'לא תואם'}</button>`; }
+function planCell(r){ const p=r.plan; if(!p) return '';
+  if(p.status==='live') return `<div class="tag g">מבצע ${nis(p.price)} עד ${dt(p.until)}</div> <button class="link" onclick="undo(${r.id})">בטל מבצע</button>`;
+  return `<div class="tag w">${p.status==='partial'?'עודכן חלקית':'ממתין לאישור'}: ${nis(p.price)} עד ${dt(p.until)}</div>${p.error?`<div class="bad mut">${esc(p.error)}</div>`:''}${p.status==='partial'?`<button class="link" onclick="undo(${r.id})">החזר את המחיר הקודם</button>`:p.status==='pending'?`<button class="link" onclick="unplan(${r.id})">הסר</button>`:''}`; }
+function draw(){
+  const c=CK.check, ks=Object.keys(CK.chains), rows=CK.rows.filter(T[TAB][1]), last=Math.max(0,...Object.values(CK.fresh).map(x=>x.ts));
+  const pend=CK.rows.filter(r=>r.plan&&r.plan.status==='pending'), needExt=c.sources.some(s=>CK.chains[s.chain]&&CK.chains[s.chain].mode==='ext');
+  app.innerHTML=`<p style="margin:0 0 6px"><a href="/competitors">→ כל הבדיקות</a></p>
+  <div class="top"><div><h1>${esc(c.name)}</h1><p class="sub">${c.brands.map(b=>esc(b.name)).join(' · ')}</p></div><div class="row"><button onclick="editCheck(CK.check)">עריכה</button><button class="pri" id="sync" onclick="sync()" ${RUN?'disabled':''}>${RUN?'מסנכרן…':'סנכרן את הבדיקה הזו'}</button></div></div>
+  ${needExt?extNote():''}
+  <div class="card"><div class="row" style="justify-content:space-between"><span>סונכרן ${ago(last)}</span></div><div id="prog" class="row mut" style="gap:6px 18px;margin-top:6px">${prog()}</div></div>
+  ${pend.length?`<div class="note row" style="justify-content:space-between"><span><b>${pend.length} מבצעים ממתינים לאישור.</b> שום מחיר לא משתנה באתר עד האישור.</span><button class="pri" onclick="review()">לבדוק ולאשר</button></div>`:''}
+  <div class="tabs">${Object.entries(T).map(([k,[t,f]])=>`<button class="sm" aria-pressed="${TAB===k}" onclick="TAB='${k}';draw()">${t} (${CK.rows.filter(f).length})</button>`).join('')}</div>
+  <div class="card tw" style="padding:4px 12px"><table><thead><tr><th><input type="checkbox" aria-label="בחר את כולם" onchange="selAll(this.checked)"></th><th>המוצר שלנו</th><th>אצלנו</th>${ks.map(k=>`<th>${esc(CK.chains[k].name)}</th>`).join('')}<th>פער מהזול ביותר</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td><input type="checkbox" aria-label="בחר" ${SEL.has(r.id)?'checked':''} ${r.gap>0?'':'disabled'} onchange="this.checked?SEL.add(${r.id}):SEL.delete(${r.id});bar()"></td>
+   <td class="n"><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a>${r.stock?'':' <span class="bad mut">אזל אצלנו</span>'}${planCell(r)}</td>
+   <td><span class="pr">${nis(r.price)}</span>${r.regular&&r.price<r.regular?`<br><s>${nis(r.regular)}</s>`:''}${r.until?`<div class="mut">עד ${dt(r.until)}</div>`:''}</td>
+   ${ks.map(k=>`<td class="p">${cell(r,k)}</td>`).join('')}
+   <td>${r.gap==null?'<span class="mut">—</span>':r.gap>.5?`<b class="bad">יקרים ב-${nis(r.gap)}</b>`:r.gap<-.5?`<span class="ok">זולים ב-${nis(-r.gap)}</span>`:'אותו מחיר'}${r.low?`<div class="mut">${esc(CK.chains[r.low_chain].name)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="${ks.length+4}" class="mut" style="padding:24px;text-align:center">${CK.rows.length?'אין מוצרים בסינון הזה':'עוד לא היה סנכרון. לחיצה על "סנכרן את הבדיקה הזו" תביא את המוצרים והמחירים.'}</td></tr>`}
+  </tbody></table></div>`; bar(); }
+function prog(){ const g=RUN?RUN.got:null;
+  return CK.check.sources.map(s=>{ const f=CK.fresh[s.id], x=g&&g[s.id]; return `<span>${g?(x?(x.error?'✗':'✓'):'⏳'):''} ${esc(s.label)}: ${x&&x.error?`<span class="bad">${esc(x.error)}</span>`:x?x.n+' מוצרים'+(x.note?` (${esc(x.note)})`:''):g?'סורק…':f?f.n+' מוצרים':'עוד לא נסרק'}</span>`; }).join('')+(RUN&&RUN.err?`<span class="bad">${esc(RUN.err)}</span>`:''); }
+function selAll(on){ CK.rows.filter(T[TAB][1]).forEach(r=>{ if(r.gap>0) on?SEL.add(r.id):SEL.delete(r.id); }); draw(); }
+function bar(){ const b=$('#bar'); b.style.display=SEL.size?'block':'none'; b.innerHTML=`<div><b>${SEL.size} מוצרים נבחרו</b><button class="pri" onclick="propose()">הכן מבצע</button><button onclick="SEL.clear();draw()">נקה בחירה</button></div>`; }
+async function ovr(id,ch,v){ try{ await api(`checks/${cid}/override`,'POST',{wc_id:id,chain:ch,value:v}); await load(); }catch(e){ fail(e); } }
+function ovrUrl(id,ch){ const u=prompt('כתובת דף המוצר אצל הרשת, כפי שהיא מופיעה בתוצאות החיפוש שלהם:'); if(u) ovr(id,ch,u.trim()); }
+
+/* ── סנכרון: רק הבדיקה הזו ── */
+async function sync(){
+  const ch=CK.chains, ext=CK.check.sources.filter(s=>ch[s.chain].mode==='ext');
+  if(ext.length&&!extOk()&&!confirm('התוסף לא מותקן או לא מעודכן, ולכן '+[...new Set(ext.map(s=>ch[s.chain].name))].join(' ו-')+' לא יסונכרנו עכשיו. להמשיך עם שאר הרשתות?')) return;
+  try{ const run=await api(`checks/${cid}/run`,'POST'); const skip=!extOk();
+    RUN={got:{}}; if(skip) ext.forEach(s=>RUN.got[s.id]={error:'צריך את התוסף'}); draw();
+    if(run.ext.length&&!skip) window.postMessage({type:'gm-cmp-start',token:run.token,api:run.api,sources:run.ext},'*');
+    const t0=Date.now(), max=120000+Math.max(1,Math.ceil(run.ext.length/3))*310000;
+    const poll=async()=>{ let st={}; try{ st=await api('checks-run/'+run.token); }catch(e){}
+      Object.assign(RUN.got,st.got||{}); RUN.err=st.ours_error; if($('#prog')) $('#prog').innerHTML=prog();
+      const done=(st.ours||st.ours_error)&&run.sources.every(s=>RUN.got[s.id]);
+      if(done||Date.now()-t0>max){ const miss=run.sources.filter(s=>!RUN.got[s.id]), bad=run.sources.filter(s=>(RUN.got[s.id]||{}).error);
+        RUN=null; await load().catch(fail); toast(miss.length||bad.length?'הסנכרון הסתיים, אבל לא כל המקורות נקראו: '+[...miss,...bad].map(s=>s.label).join(', '):'הסנכרון הסתיים'); return; }
+      setTimeout(poll,3000); }; setTimeout(poll,2500);
+  }catch(e){ RUN=null; fail(e); } }
+
+/* ── מבצע: הצעה → אישור → אתר ── */
+const iso=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+function propose(){ const L=CK.rows.filter(r=>SEL.has(r.id)&&r.gap>0), u=L.flatMap(r=>Object.values(r.chains)).map(x=>x.until).filter(Boolean).sort()[0]||'';
+  modal(`<h2>הכנת מבצע ל-${L.length} מוצרים</h2><p class="mut">המחיר ההתחלתי הוא המחיר הזול ביותר שנמצא. אפשר לשנות כל שורה.</p>
+  <div class="row"><label>המבצע עד <input type="date" id="pu" min="${iso(new Date())}" value="${u}"></label><label>להוריד עוד <input type="number" id="pd" value="0" min="0" max="50" style="width:70px"> %</label></div>
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th>מוצר</th><th>היום</th><th>הזול ביותר</th><th>מחיר מבצע</th></tr></thead><tbody>${L.map(r=>`<tr><td>${esc(r.name)}</td><td>${nis(r.price)}</td><td>${nis(r.low)}<div class="mut">${esc(CK.chains[r.low_chain].name)}</div></td><td><input type="number" class="pp" data-id="${r.id}" data-low="${r.low}" value="${r.low}" min="1" aria-label="מחיר מבצע" style="width:100px"></td></tr>`).join('')}</tbody></table></div>
+  <div class="row" style="margin-top:16px"><button class="pri" onclick="sendPlan(this)">שמור לאישור</button><button onclick="closeM()">ביטול</button></div>`);
+  $('#pd').oninput=()=>document.querySelectorAll('.pp').forEach(i=>i.value=Math.floor(+i.dataset.low*(1-(+$('#pd').value||0)/100))); }
+async function sendPlan(b){ const until=$('#pu').value; if(!until){ toast('צריך לבחור תאריך סיום'); $('#pu').focus(); return; } b.disabled=true;
+  try{ await api(`checks/${cid}/plan`,'POST',{items:[...document.querySelectorAll('.pp')].map(i=>({id:+i.dataset.id,price:+i.value,until}))}); SEL.clear(); closeM(); TAB='plan'; await load(); toast('נשמר. המחירים באתר ישתנו רק אחרי אישור.'); }catch(e){ fail(e); b.disabled=false; } }
+async function unplan(id){ try{ await api(`checks/${cid}/plan`,'POST',{items:[{id,price:null}]}); await load(); }catch(e){ fail(e); } }
+function review(){ const L=CK.rows.filter(r=>r.plan&&r.plan.status==='pending');
+  modal(`<h2>אישור מבצעים</h2><p>אחרי האישור המחירים האלה יעלו לאתר, ויחזרו לבד למחיר הרגיל בסוף התאריך.</p><p class="note">אין ב-GreenOS מחירי עלות, ולכן אין כאן אזהרה על מכירה בהפסד. המחיר בקופה לא משתנה.</p>
+  <div class="tw"><table><thead><tr><th></th><th>מוצר</th><th>היום</th><th>במבצע</th><th>עד</th><th>הוכן ע"י</th></tr></thead><tbody>${L.map(r=>`<tr><td><input type="checkbox" class="ap" value="${r.id}" checked aria-label="לאשר" onchange="cnt()"></td><td>${esc(r.name)}${r.type==='variable'?'<div class="mut">כל הצבעים והגרסאות</div>':''}</td><td>${nis(r.price)}</td><td><b>${nis(r.plan.price)}</b>${r.price?`<div class="mut">${Math.round((1-r.plan.price/r.price)*100)}% פחות</div>`:''}</td><td>${dt(r.plan.until)}</td><td>${esc(r.plan.by)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="row" style="margin-top:16px"><button class="pri" id="apb" onclick="approve(this)"></button><button onclick="closeM()">ביטול</button></div>`); cnt(); }
+function cnt(){ const n=document.querySelectorAll('.ap:checked').length; $('#apb').textContent=`אשר ועדכן ${n} מחירים באתר`; $('#apb').disabled=!n; }
+async function approve(b){ const ids=[...document.querySelectorAll('.ap:checked')].map(x=>+x.value); b.disabled=true; let ok=0,bad=0;
+  try{ for(let i=0;i<ids.length;i+=5){ b.textContent=`מעדכן ${Math.min(i+5,ids.length)} מתוך ${ids.length}…`; const r=await api(`checks/${cid}/apply`,'POST',{ids:ids.slice(i,i+5)}); r.results.forEach(x=>x.ok?ok++:bad++); } }catch(e){ fail(e); }
+  closeM(); TAB=bad?'plan':'live'; await load().catch(fail); toast(bad?`${ok} עודכנו, ${bad} לא עודכנו. הסיבה מופיעה בשורה.`:`${ok} מבצעים עלו לאתר`); }
+async function undo(id){ if(!confirm('להחזיר באתר את המחיר שהיה לפני המבצע?')) return; try{ await api(`checks/${cid}/revert/${id}`,'POST'); await load(); toast('המחיר הקודם חזר'); }catch(e){ fail(e); } }
+
+setTimeout(()=>(cid?load():hub()).catch(e=>{ if(e.message!=='auth') app.innerHTML=`<div class="card"><b>${esc(e.message)}</b><p><a href="/competitors">לכל הבדיקות</a></p></div>`; }),250);   // 250ms — שהתוסף יספיק לסמן שהוא מותקן
+</script>
+</body>
+</html>

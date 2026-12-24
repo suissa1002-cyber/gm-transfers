@@ -2,11 +2,34 @@
 //       (2) פאנל זאפ — לחיצה ב-GreenOS או אוטומטית כל 6 שעות: לשונית של sa.zap.co.il → zap_collect.js → GreenOS.
 const ALLOWED_API = ["https://gm-transfers.onrender.com"];
 const TIMEOUT_MS = 300000;   // לשוניות רקע מואטות ע"י כרום — מחסני חשמל לפעמים צריך 2–3 דק׳
+const MAX_TABS = 3;
 const ZAP_URL = "https://sa.zap.co.il/Products/Index";
 const ZAP_EVERY_MIN = 360;
 
 async function jobs() { return (await chrome.storage.session.get("jobs")).jobs || {}; }
 async function saveJobs(j) { await chrome.storage.session.set({jobs: j}); }
+let chainP = Promise.resolve();
+function lock(fn) { const p = chainP.then(fn, fn); chainP = p.catch(() => {}); return p; }
+async function endJob(tabId) {
+  await lock(async () => { const j = await jobs(); delete j[tabId]; await saveJobs(j); });
+  await pump();
+}
+async function pump() {
+  await lock(async () => {
+    const j = await jobs(), q = (await chrome.storage.session.get("queue")).queue || [];
+    for (const [id, x] of Object.entries(j)) if (Date.now() - x.started > TIMEOUT_MS + 30000) delete j[id];
+    while (q.length && Object.keys(j).length < MAX_TABS) {
+      const {url, ...job} = q.shift();
+      const tab = await chrome.tabs.create({url, active: false});
+      j[tab.id] = {...job, started: Date.now()};
+      await saveJobs(j);                   // לפני הלשונית הבאה — שהדף לא ישאל "יש לי עבודה?" לפני שנרשם
+      setTimeout(async () => {             // לשונית שלא דיווחה — נסגרת, בלי לשלוח כלום (לא מוחקים נתונים קיימים)
+        if ((await jobs())[tab.id]) { chrome.tabs.remove(tab.id).catch(() => {}); await endJob(tab.id); }
+      }, TIMEOUT_MS);
+    }
+    await saveJobs(j); await chrome.storage.session.set({queue: q});
+  });
+}
 async function zjobs() { return (await chrome.storage.session.get("zjobs")).zjobs || {}; }
 async function saveZ(j) { await chrome.storage.session.set({zjobs: j}); }
 
@@ -44,20 +67,19 @@ chrome.notifications && chrome.notifications.onClicked.addListener(async (id) =>
   if (zapKey) zapOpen({api: zapApi, key: zapKey, mode: "manual"}, true, 900000);
 });
 
+chrome.tabs.onRemoved.addListener(async (id) => { if ((await jobs())[id]) await endJob(id); });   // נסגרה ביד → ממשיכים בתור
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg.type === "start") {
       if (!ALLOWED_API.includes(msg.api)) return reply({ok: false});
-      const j = await jobs();
-      for (const s of msg.sources || []) {
-        const tab = await chrome.tabs.create({url: s.url, active: false});
-        j[tab.id] = {token: msg.token, api: msg.api, source_id: s.id, chain: s.chain, started: Date.now()};
-        setTimeout(async () => {           // לשונית שלא דיווחה — נסגרת, בלי לשלוח כלום (לא מוחקים נתונים קיימים)
-          const jj = await jobs();
-          if (jj[tab.id]) { delete jj[tab.id]; await saveJobs(jj); chrome.tabs.remove(tab.id).catch(() => {}); }
-        }, TIMEOUT_MS);
-      }
-      await saveJobs(j);
+      // תור: עד 3 לשוניות יחד. בדיקה עם כמה יצרנים × כמה רשתות לא פותחת 10 לשוניות בבת אחת
+      await lock(async () => {
+        const q = (await chrome.storage.session.get("queue")).queue || [];
+        for (const s of msg.sources || []) q.push({url: s.url, token: msg.token, api: msg.api, source_id: s.id, chain: s.chain});
+        await chrome.storage.session.set({queue: q});
+      });
+      await pump();
       return reply({ok: true});
     }
     if (msg.type === "reload") {           // "עדכן עכשיו" ב-GreenOS — טוען מחדש את קבצי התוסף מהתיקייה
@@ -78,9 +100,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           body: JSON.stringify({token: job.token, source_id: job.source_id, items: msg.items, page_url: msg.page_url})});
         res = await r.json();
       } catch (e) { res = {ok: false, error: String(e)}; }
-      delete j[sender.tab.id]; await saveJobs(j);
       reply(res);
       setTimeout(() => chrome.tabs.remove(sender.tab.id).catch(() => {}), 1500);
+      await endJob(sender.tab.id);
       return;
     }
     // ── פאנל זאפ ──

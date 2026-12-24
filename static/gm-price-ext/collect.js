@@ -31,7 +31,13 @@
       let res; try { res = (await r.json()).result || {}; } catch (e) { break; }
       const its = res.items || [];
       if (!its.length) break;
-      for (const it of its) out.push({name: it.name, price: it.price, oos: !!it.outOfStock, url: "https://ksp.co.il/web/item/" + it.uin});
+      for (const it of its) {
+        // price = המחיר הרגיל. מחיר המבצע מופיע רק בפריסת התשלומים (תשלום × מספר תשלומים; ביותר מאחד — מעוגל)
+        const pay = it.payments || {}, k = pay.max_num_payments_wo_interest || 1;
+        const est = pay.estimated_payment ? Math.round(pay.estimated_payment * k) : 0;
+        const sale = est && est < it.price - k ? est : null;
+        out.push({name: it.name, price: it.price, sale, approx: !!sale && k > 1, oos: !!it.outOfStock, url: "https://ksp.co.il/web/item/" + it.uin});
+      }
       if (!res.next) break;
       await sleep(400);
     }
@@ -54,9 +60,10 @@
     const root = () => (document.querySelector("#fast-simon-serp-app") || {}).shadowRoot;
     const cards = () => { const r = root(); return r ? [...r.querySelectorAll(".fs-results-product-card")] : []; };
     for (let i = 0; i < 30 && !cards().length; i++) await sleep(500);
-    let prev = -1;                                   // גלילה עד שלא נטענים עוד מוצרים
-    for (let i = 0; i < 15 && cards().length !== prev; i++) {
-      prev = cards().length; window.scrollTo(0, document.body.scrollHeight); await sleep(1200);
+    let prev = -1, still = 0;                        // גלילה עד שלא נטענים עוד מוצרים
+    for (let i = 0; i < 60 && still < 3; i++) {
+      still = cards().length === prev ? still + 1 : 0;
+      prev = cards().length; window.scrollTo(0, 0); window.scrollTo(0, document.body.scrollHeight); await sleep(1200);
     }
     window.scrollTo(0, 0);
     const out = cards().map((c) => {
@@ -64,6 +71,7 @@
       const st = (c.querySelector("[class*=stock]") || {}).textContent || "";
       return {name: (c.querySelector(".fs-product-title") || {}).textContent?.trim(),
               price: num((c.querySelector(".fs-serp-price, .price") || {}).textContent),
+              was: num((c.querySelector(".fs-compare") || {}).textContent),
               url: a ? a.href.split("?")[0] : "",
               oos: /out of stock|אזל|לא במלאי/i.test(st)};
     }).filter((x) => x.name && x.price);

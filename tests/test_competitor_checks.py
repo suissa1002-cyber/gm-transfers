@@ -1,0 +1,107 @@
+"""בדיקות מתחרים לפי יצרן: התאמת דגם, בידוד בין בדיקות ומ-Anker, מחיר מבצע של KSP, אישור/ביטול מול WC מדומה."""
+import json, os, sys, types
+from datetime import date, timedelta
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+ST = {}
+m = types.ModuleType("db")
+m.setting_get = lambda k, d=None: ST.get(k, d)
+m.setting_set = lambda k, v, by="": ST.__setitem__(k, v)
+sys.modules["db"] = m
+zp = types.ModuleType("zap_price"); zp.shadows_for = lambda pid: []; sys.modules["zap_price"] = zp
+import competitor_checks as C
+import competitor_prices as P
+
+W = ["Razer", "Corsair", "Turtle Beach"]
+cmp = lambda a, b: C.compare(C.sig(a, W), C.sig(b, W))
+CASES = [
+    ("אוזניות גיימינג אלחוטיות Razer Kraken V4 עם THX Spatial Audio", "אוזניות גיימינג חוטיות Kraken V4 X Razer", ""),
+    ("אוזניות גיימינג - Razer Kraken V4 X", "אוזניות גיימינג חוטיות Kraken V4 X Razer", "match"),
+    ("מקלדת גיימינג RAZER BlackWidow V3", "מקלדת Blackwidow V3 Tenkeyless Razer", ""),
+    ("עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "עכבר גיימינג Viper V3 Pro Razer", ""),
+    ("עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE - שחור", "match"),
+    ("Razer Basilisk V3 35K – עכבר גיימינג עם חיישן Focus+ DPI 35,000", "עכבר גיימינג חוטי Basilisk V3 35K Razer", "match"),
+    ("עכבר גיימינג חוטי - Razer Basilisk V3", "עכבר גיימינג חוטי Basilisk V3 35K Razer", "check"),
+    ("משטח Razer Gigantus V2 Medium Pokémon Edition", "משטח לעכבר Gigantus V2 Medium Minecraft Edition Razer", ""),
+    ("עכבר גיימינג Corsair Katar Pro", "עכבר גיימינג אלחוטי Katar Pro Corsair", "check"),
+    ("אוזניות גיימינג אלחוטיות - Turtle Beach Stealth 600 Gen 2 MAX For Playstation", "אוזניות Turtle Beach Stealth 600 Gen 2 MAX Xbox", ""),
+    ("אוזניות גיימינג אלחוטיות - Turtle Beach Stealth 600 Gen 2 MAX For Xbox", "אוזניות אלחוטיות Turtle Beach Stealth 600 Gen 3 Xbox", ""),
+    ("אוזניות Corsair HS55", 'אוזניות גיימינג חוטיות 3.5 מ"מ HS55 Corsair', "match"),
+    ("עכבר Razer Cobra", "משטח Razer Cobra", ""),
+]
+for a, b, w in CASES:
+    assert cmp(a, b) == w, (a, b, cmp(a, b), w)
+print("✅ התאמת דגמים", len(CASES))
+
+# KSP: price=רגיל, sale=מבצע · מוחדש מסונן
+it = C._clean_items([{"name": "Razer A1", "price": 429, "sale": 245, "url": "https://ksp.co.il/web/item/1"},
+                     {"name": "Razer B1", "price": 100, "sale": None, "approx": True}, {"name": "מציאון Razer C1", "price": 50},
+                     {"name": "x", "price": 10, "url": "javascript:alert(1)"}])
+assert (it[0]["price"], it[0]["was"]) == (245, 429) and it[1]["was"] is None and not it[1]["approx"] and len(it) == 3 and it[2]["url"] == ""
+print("✅ מחיר מבצע")
+
+BR = [{"id": 1, "name": "Razer"}]
+a = C.save(None, "גיימינג", BR, C.default_sources(BR, ["ksp", "bug"]), "אסי")
+b = C.save(None, "אחר", BR, C.default_sources(BR, ["ksp"]), "אודי")
+try:
+    C.save(None, "x", BR, [{"chain": "ksp", "url": "https://evil.example/"}]); assert 0
+except ValueError: pass
+assert not C._host_ok("https://127.0.0.1/") and not C._host_ok("http://www.bug.co.il/") and not C._host_ok("https://localhost/")
+C.threading.Thread = lambda target, args, daemon: types.SimpleNamespace(start=lambda: None)
+run = C.start_run(a["id"], "אסי"); ext = run["ext"][0]
+assert len(run["ext"]) == 1 and len(run["sources"]) == 2
+before = {k: v for k, v in ST.items() if k.startswith(("cmp_", f"cmpc:{b['id']}"))}
+C.ingest(run["token"], ext["id"], [{"name": "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "price": 429, "sale": 245, "url": "https://ksp.co.il/web/item/9"}])
+assert before == {k: v for k, v in ST.items() if k.startswith(("cmp_", f"cmpc:{b['id']}"))}
+try:
+    C.ingest(run["token"], b["sources"][0]["id"], []); assert 0
+except ValueError: pass
+C.ingest(run["token"], ext["id"], [])                                    # סריקה ריקה לא מוחקת
+assert len(json.loads(ST[f"cmpc:{a['id']}:data"])[ext["id"]]["items"]) == 1
+try:
+    P.ingest(run["token"], ext["id"], []); assert 0                      # טוקן של בדיקה לא תקף ב-Anker
+except ValueError: pass
+print("✅ סנכרון של בדיקה אחת בלבד, Anker לא מושפע")
+
+# חנות מדומה
+STORE = {"10": {"id": 10, "name": "עכבר גיימינג אלחוטי Razer Viper V3 Pro SE", "type": "simple", "regular_price": "399", "sale_price": "", "price": "399",
+                "stock_status": "instock", "sku": "1", "permalink": "https://g/10", "date_on_sale_to": None, "date_on_sale_from": None},
+         "20": {"id": 20, "name": "עכבר Razer Zed1", "type": "variable", "regular_price": "", "sale_price": "", "price": "200",
+                "stock_status": "instock", "sku": "", "permalink": "https://g/20", "date_on_sale_to": None}}
+VAR = {"21": {"id": 21, "regular_price": "300", "sale_price": "250", "price": "250", "date_on_sale_from": None, "date_on_sale_to": "2026-12-30T23:59:59"},
+       "22": {"id": 22, "regular_price": "200", "sale_price": "", "price": "200"}}
+PUTS = []
+class R:
+    ok = True; status_code = 200
+    def __init__(s, j): s.j = j
+    def json(s): return json.loads(json.dumps(s.j))
+    def raise_for_status(s): pass
+def get(u, **k):
+    if u.endswith("/products"): return R(list(STORE.values()))
+    if u.endswith("/variations"): return R(list(VAR.values()))
+    return R(STORE[u.split("/")[-1]])
+def put(u, json=None, **k):
+    PUTS.append((u.split("/")[-1], json)); n = (VAR if "/variations/" in u else STORE)[u.split("/")[-1]]
+    n.update(json); n["price"] = n["sale_price"] or n["regular_price"]; return R(n)
+C.requests = types.SimpleNamespace(get=get, put=put)
+cid = a["id"]; C.refresh_ours(cid)
+r = {x["id"]: x for x in C.results(cid)["rows"]}
+assert r[10]["low"] == 245 and r[10]["gap"] == 154 and r[10]["chains"]["bug"]["state"] == "nodata"
+until = (date.today() + timedelta(days=7)).isoformat()
+for bad in ({"id": 10, "price": 500, "until": until}, {"id": 10, "price": 245, "until": "2020-01-01"}, {"id": 10, "price": 245, "until": ""}, {"id": 99, "price": 5, "until": until}):
+    try: C.plan_set(cid, [bad]); assert 0, bad
+    except ValueError: pass
+C.plan_set(cid, [{"id": 10, "price": 245, "until": until}, {"id": 20, "price": 180, "until": until}], "אודי")
+assert not PUTS                                                           # הצעה לא נוגעת באתר
+assert C.apply(cid, [77])[0]["ok"] is False and not PUTS                  # לא ממתין לאישור
+orig = json.dumps([STORE["10"], VAR], sort_keys=True)
+res = C.apply(cid, [10, 20], "אסי")
+assert all(x["ok"] for x in res) and [x["n"] for x in res] == [1, 2]
+assert STORE["10"]["sale_price"] == "245.00" and STORE["10"]["regular_price"] == "399" and STORE["10"]["date_on_sale_to"] == until + "T23:59:59"
+n = len(PUTS); assert C.apply(cid, [10])[0]["ok"] is False and len(PUTS) == n   # לחיצה כפולה
+C.revert(cid, 10, "אסי"); C.revert(cid, 20, "אסי")
+assert STORE["10"]["price"] == "399" and VAR["21"]["sale_price"] == "250" and VAR["21"]["date_on_sale_to"].startswith("2026-12-30") and VAR["22"]["price"] == "200"
+VAR["22"]["regular_price"] = VAR["22"]["price"] = "150"                   # וריאציה שכבר זולה מההצעה — לא נוגעים
+C.plan_set(cid, [{"id": 20, "price": 180, "until": until}]); C.apply(cid, [20])
+assert VAR["22"]["price"] == "150" and VAR["21"]["price"] == "180.00"
+C.archive(b["id"]); assert C.ids() == [cid]
+print("✅ הצעה → אישור → ביטול")

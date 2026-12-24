@@ -1684,12 +1684,203 @@ def home_refresh_now(x_admin_key: Optional[str] = Header(None)):
 
 
 # ── 💲 מחירי מתחרים (KSP / מחסני חשמל) — איסוף מהדפדפן של עובד דרך תוסף Chrome ──
-@app.get("/competitors")
-def competitors_page():
-    p = os.path.join(_static_dir, "competitors.html")
+# /competitors = עמוד ראשי עם כרטיס לכל בדיקה · /competitors/anker = Anker/eufy (מחיר אוטומטי מול המילטון)
+# /competitors/c/<id> = בדיקה לפי יצרן (competitor_checks) — סנכרון, התאמות ומבצעים משלה (אסי, 24/12/2026)
+def _cmp_html(name):
+    p = os.path.join(_static_dir, name)
     if os.path.exists(p):
         return FileResponse(p, headers={"Cache-Control": "no-cache"})
     raise HTTPException(404)
+
+
+@app.get("/competitors")
+def competitors_hub_page():
+    return _cmp_html("competitor_checks.html")
+
+
+@app.get("/competitors/c/{cid}")
+def competitors_check_page(cid: str):
+    return _cmp_html("competitor_checks.html")
+
+
+@app.get("/competitors/anker")
+def competitors_page():
+    return _cmp_html("competitors.html")
+
+
+def _cmp_owner(x_admin_key) -> str:
+    """בדיקות מתחרים משנות מחירים באתר → בעלים בלבד. מחזיר את שם המבצע."""
+    u = _current_user()
+    if u is not None and u["role"] != "owner":
+        raise HTTPException(403, "רק בעלים יכולים לנהל בדיקות מתחרים")
+    _require_admin(x_admin_key)
+    return (u or {}).get("name") or "קונסולת ניהול"
+
+
+def _cmp_try(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/competitors/hub")
+def cmp_hub(x_admin_key: Optional[str] = Header(None)):
+    _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    import competitor_prices as _cp
+    try:
+        calc = json_mod.loads(db.setting_get("cmp_last_calc") or "{}")
+    except Exception:  # noqa: BLE001
+        calc = {}
+    out = []
+    for c in _cc.checks():
+        try:
+            out.append(_cc.summary(c))
+        except Exception as e:  # noqa: BLE001
+            logger.warning("cmp summary %s: %s", c.get("id"), e)
+            out.append({"id": c["id"], "name": c["name"], "error": True})
+    rows = calc.get("rows") or []
+    return {"checks": out, "chains": _cc.chains(),
+            "anker": {"products": len(rows), "last": max(_cp.freshness().values() or [0]),
+                      "alerts": sum(1 for r in rows if r.get("alerts"))}}
+
+
+@app.get("/api/competitors/brands")
+def cmp_brands(x_admin_key: Optional[str] = Header(None)):
+    _cmp_owner(x_admin_key)
+    return {"brands": sorted(({"id": b["id"], "name": b["name"]} for b in _wc_brands()), key=lambda b: b["name"].lower())}
+
+
+class CmpCheckIn(BaseModel):
+    id: Optional[str] = None
+    name: str
+    brands: list
+    chains: list = []
+    sources: Optional[list] = None
+    sites: list = []          # [{name, url}] — אתרים שלא ברשימה
+
+
+@app.post("/api/competitors/checks")
+def cmp_check_save(body: CmpCheckIn, x_admin_key: Optional[str] = Header(None)):
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+
+    def go():
+        src = body.sources if body.sources is not None else _cc.default_sources(body.brands, body.chains)
+        for x in body.sites:
+            url = str(x.get("url") or "").strip()
+            if not _cc._host_ok(url):
+                raise ValueError(f"כתובת לא תקינה: {url[:80]}")
+            src.append({"chain": _cc.add_chain(x.get("name"), url, by), "url": url, "label": x.get("name") or ""})
+        return _cc.save(body.id, body.name, body.brands, src, by)
+    return _cmp_try(go)
+
+
+@app.get("/api/competitors/checks/{cid}")
+def cmp_check_get(cid: str, x_admin_key: Optional[str] = Header(None)):
+    _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    if not _cc.get(cid):
+        raise HTTPException(404, "הבדיקה לא נמצאה")
+    return _cc.results(cid)
+
+
+@app.delete("/api/competitors/checks/{cid}")
+def cmp_check_archive(cid: str, x_admin_key: Optional[str] = Header(None)):
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    _cmp_try(_cc.archive, cid, by)
+    return {"ok": True}
+
+
+@app.post("/api/competitors/checks/{cid}/run")
+def cmp_check_run(cid: str, x_admin_key: Optional[str] = Header(None)):
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    r = _cmp_try(_cc.start_run, cid, by)
+    r["api"] = (cfg.APP_BASE_URL or "https://gm-transfers.onrender.com").rstrip("/")
+    return r
+
+
+@app.get("/api/competitors/checks-run/{token}")
+def cmp_check_run_status(token: str, x_admin_key: Optional[str] = Header(None)):
+    _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    return _cc.run_status(token) or {}
+
+
+class CmpUrlIn(BaseModel):
+    url: str
+
+
+@app.post("/api/competitors/test-source")
+def cmp_test_source(body: CmpUrlIn, x_admin_key: Optional[str] = Header(None)):
+    """בדיקת אתר לפני שמוסיפים: כמה מוצרים נקראו ודוגמאות. לא שומר כלום."""
+    _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    url = body.url.strip()
+    if not _cc._host_ok(url):
+        raise HTTPException(400, "צריך כתובת מלאה של דף חיפוש או קטגוריה, שמתחילה ב-https")
+    host = re.sub(r"^www\.", "", (_cc.urlparse(url).hostname or "").lower())
+    known = next((c for c in _cc.chains().values() if re.sub(r"^www\.", "", c["host"]) == host), None)
+    if known and known["mode"] == "ext":
+        return {"ok": True, "ext": True, "n": 0, "sample": []}
+    try:
+        items, note = _cc.scan_url(url, max_pages=1)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("cmp test-source %s: %s", url, e)
+        items, note = [], "הדף לא נטען"
+    return {"ok": bool(items), "n": len(items), "note": note,
+            "sample": [{"name": x["name"], "price": x["price"], "was": x["was"]} for x in items[:4]]}
+
+
+class CmpOvrIn(BaseModel):
+    wc_id: int
+    chain: str
+    value: Optional[str] = None
+
+
+@app.post("/api/competitors/checks/{cid}/override")
+def cmp_check_override(cid: str, body: CmpOvrIn, x_admin_key: Optional[str] = Header(None)):
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    if body.chain not in _cc.chains():
+        raise HTTPException(400, "רשת לא מוכרת")
+    _cc.set_override(cid, body.wc_id, body.chain, body.value, by)
+    return {"ok": True}
+
+
+class CmpPlanIn(BaseModel):
+    items: list
+
+
+@app.post("/api/competitors/checks/{cid}/plan")
+def cmp_check_plan(cid: str, body: CmpPlanIn, x_admin_key: Optional[str] = Header(None)):
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    return {"plan": _cmp_try(_cc.plan_set, cid, body.items, by)}
+
+
+class CmpApplyIn(BaseModel):
+    ids: list
+
+
+@app.post("/api/competitors/checks/{cid}/apply")
+def cmp_check_apply(cid: str, body: CmpApplyIn, x_admin_key: Optional[str] = Header(None)):
+    """אישור → מחיר מבצע + תאריך סיום באתר. רק שורות שממתינות לאישור."""
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    if not 0 < len(body.ids) <= 10:
+        raise HTTPException(400, "עד 10 מוצרים בבקשה")
+    return {"results": _cmp_try(_cc.apply, cid, body.ids, by)}
+
+
+@app.post("/api/competitors/checks/{cid}/revert/{wc_id}")
+def cmp_check_revert(cid: str, wc_id: int, x_admin_key: Optional[str] = Header(None)):
+    by = _cmp_owner(x_admin_key)
+    import competitor_checks as _cc
+    return _cmp_try(_cc.revert, cid, wc_id, by)
 
 
 @app.get("/api/competitors/state")
@@ -1795,6 +1986,9 @@ class CmpIngestIn(BaseModel):
 @app.post("/api/competitors/ingest")
 def competitors_ingest(body: CmpIngestIn):
     """נקרא מתוסף ה-Chrome (בלי סיסמה) — מאומת ע"י טוקן ריצה חד-פעמי שהונפק ב-run/start."""
+    import competitor_checks as _cc
+    if _cc.run_status(body.token):          # בדיקה לפי יצרן — לא נוגעת ב-Anker ולא מפעילה עדכון מחירים
+        return _cmp_try(_cc.ingest, body.token, body.source_id, body.items)
     import competitor_prices as _cp
     try:
         r = _cp.ingest(body.token, body.source_id, body.items, body.page_url or "")
@@ -1818,7 +2012,7 @@ def _competitors_reminder_job():
         base = (cfg.APP_BASE_URL or "https://gm-transfers.onrender.com").rstrip("/")
         _tg_admin("💲 <b>מחירי מתחרים</b> לא עודכנו היום ("
                   + ", ".join(n for n, _ in old) + ").\n"
-                  f"לחיצה אחת: <a href=\"{base}/competitors\">סנכרן מחירי מתחרים</a> "
+                  f"לחיצה אחת: <a href=\"{base}/competitors/anker\">סנכרן מחירי מתחרים</a> "
                   "(מהמחשב שבו מותקן התוסף).")
     except Exception as e:  # noqa: BLE001
         logger.warning("competitors reminder: %s", e)

@@ -5305,7 +5305,7 @@ function renderDrawer(){
       <div class="dr-item ${S.view==='embed'&&S.embedApp&&S.embedApp.key===a.key?'active':''}" onclick="hubOpen('${a.key}')">
         <span>${ico(a.icon,16)}</span><span>${a.title}${lock}</span>
       </div>`).join('')}
-    ${S.user&&S.user.role==='owner'?`<div class="dr-item" onclick="toggleDrawer(false);location.href='/competitors'"><span>${ico('zap',16)}</span><span>מחירי מתחרים · KSP / מחסני חשמל</span></div>`:''}
+    ${S.user&&S.user.role==='owner'?`<div class="dr-item" onclick="toggleDrawer(false);location.href='/competitors'"><span>${ico('zap',16)}</span><span>מחירי מתחרים</span></div>`:''}
     ${can('zap')?`<div class="dr-item ${S.view==='admin'&&S.adminTab==='zap'?'active':''}" onclick="toggleDrawer(false);if(ensureAdmin(()=>{hubGo('admin');setAdminTab('zap');})){hubGo('admin');setAdminTab('zap');}"><span>${ico('zap',16)}</span><span>זאפ — מחירים וסנכרון${lock}</span></div>`:''}
     <div class="dr-sec">הגדרות כלליות</div>
     <div class="dr-item" id="drPushItem" onclick="drawerPushClick()">
