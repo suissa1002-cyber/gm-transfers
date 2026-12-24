@@ -189,7 +189,9 @@ async function sync(only){
     if(run.ext.length&&!skip) window.postMessage({type:'gm-cmp-start',token:run.token,api:run.api,sources:run.ext},'*');
     const t0=Date.now(), max=120000+Math.max(1,...Object.values(run.ext.reduce((a,s)=>(a[s.chain]=(a[s.chain]||0)+1,a),{})))*310000;
     const poll=async()=>{ let st={}; try{ st=await api('checks-run/'+run.token); }catch(e){}
-      Object.assign(RUN.got,st.got||{}); RUN.err=st.ours_error; if($('#prog')) $('#prog').innerHTML=prog();
+      Object.assign(RUN.got,st.got||{}); RUN.err=st.ours_error; const nGot=Object.keys(RUN.got).length+(st.ours?1:0);
+      if(nGot!==RUN.seen){ RUN.seen=nGot; await load().catch(()=>{}); }     // תוצאות מופיעות בטבלה תוך כדי הסנכרון
+      if($('#prog')) $('#prog').innerHTML=prog();
       const done=(st.ours||st.ours_error)&&run.sources.every(s=>RUN.got[s.id]);
       if(done||Date.now()-t0>max){ const miss=run.sources.filter(s=>!RUN.got[s.id]), bad=run.sources.filter(s=>(RUN.got[s.id]||{}).error);
         RUN=null; await load().catch(fail); toast(miss.length||bad.length?'הסנכרון הסתיים, אבל לא כל המקורות נקראו: '+[...miss,...bad].map(s=>s.label).join(', '):'הסנכרון הסתיים'); return; }
