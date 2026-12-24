@@ -461,11 +461,11 @@ def _parse_generic(s, url) -> list:
         for o in card.select("del, s, .old-price, .compare-at-price, .price--compare, .was-price"):
             was = was or (_prices(o.get_text(" ")) or [None])[0]
             o.extract()
-        pr = _prices(card.get_text(" "))
-        if not pr:
-            continue
         title = card.select_one("h2, h3, h4, .product-title, .product-item-link, .woocommerce-loop-product__title")
         nm = title.get_text(" ", strip=True) if title and len(title.get_text(strip=True)) >= 8 else name
+        pr = _prices(re.sub(r"\s+", " ", card.get_text(" ")).replace(re.sub(r"\s+", " ", nm), " "))   # סכום שמופיע בשם אינו המחיר
+        if not pr or "/collections/" in href and "/products/" not in href:
+            continue
         seen.add(href)
         out.append({"name": _PRICE.sub("", nm).strip()[:200], "price": min(pr), "was": was, "url": href,
                     "oos": bool(re.search(r"אזל|לא במלאי|out of stock|sold out", card.get_text(" "), re.I))})
