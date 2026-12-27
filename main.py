@@ -2888,11 +2888,13 @@ def _inv_enrich(groups):
         parents = []
         for v in g["variants"]:
             sku = v.get("sku") or ""
-            if sku and "price" not in v:
+            if sku and ("price" not in v or "pos_cat" not in v):
                 try:
-                    v["price"] = float((poller.client().get_product(sku) or {}).get("price") or 0) or None
+                    pp = poller.client().get_product(sku) or {}
+                    v["price"] = float(pp.get("price") or 0) or None
+                    v["pos_cat"] = (pp.get("category") or {}).get("name") or ""   # סוג המוצר לפי הקופה → פאבל
                 except Exception:  # noqa: BLE001
-                    v["price"] = None
+                    v.setdefault("price", None)
             v["wc"] = None
             if sku:
                 arr = _wc_get("/products", {"sku": sku, "status": "any"}) or []

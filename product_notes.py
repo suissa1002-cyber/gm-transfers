@@ -31,6 +31,7 @@ _PROMPT = """אתה פאבל, אחראי איכות בחנות סלולר Green 
 
 המוצר: {name}
 מותג: {brand}
+קטגוריה בקופה (סוג המוצר, מאומת): {pos_cat}
 ספק בחשבונית: {supplier}
 אחריות (נקבעה ע״י הבעלים בשידור — סופי, להעתיק כמו שהוא, לא לשנות ולא לסמן לאימות): {warranty}
 וריאציות (מהקופה):
@@ -76,6 +77,24 @@ def examples_for(name, brand, rows, k=6):
     return out
 
 
+# 27/12/2026: סוג מוצר שהשם באנגלית / הקופה מזהים, והשמות באתר בעברית ("סוללת גיבוי") — חיפוש לפי שם
+# לא מוצא אותו. 4 סוללות נתקעו 4 ימים כי ה"מוצר הדומה" היה אוזניות / רמקול / עט. (זיהוי, קטגוריה באתר)
+_TYPES = [
+    (lambda name, cat: cat == "מטענים ניידים"
+        or re.search(r"power\s*bank|powe\s+bank|battery\s*pack|magsafe.*battery|סולל\S*\s+(?:גיבוי|ניידת)", name, re.I)
+        or (cat == "סוללות" and re.search(r"\d\s*mah|\d(?:\.\d)?k\b", name, re.I)), 3801),   # סוללות גיבוי נטענות
+]
+
+
+def pos_category(group) -> str:
+    return next((v["pos_cat"] for v in (group or {}).get("variants") or [] if v.get("pos_cat")), "")
+
+
+def site_category(name, group=None):
+    txt = " ".join([name or ""] + [v.get("pos_name") or "" for v in (group or {}).get("variants") or []])
+    return next((cid for test, cid in _TYPES if test(txt, pos_category(group))), None)
+
+
 def ref_product(name, brand, wc_get, group=None):
     """מוצר דומה באתר מאותו *סוג* (טלפון ↔ טלפון, לא אוזניות של אותו מותג): מועמדים מכמה חיפושים,
     ניקוד: יש תכונות נפח/RAM כשלמוצר יש (מכשיר) · אותו מותג · מילים משותפות בשם."""
@@ -87,7 +106,11 @@ def ref_product(name, brand, wc_get, group=None):
     if is_device:
         qs += [f"{brand} סמארטפון".strip(), "סמארטפון"]
     cand = {}
-    for q in dict.fromkeys(x for x in qs if x and len(x) >= 2):
+    cid = site_category(name, group)
+    if cid:   # הסוג ידוע → מועמדים רק מהקטגוריה הזו באתר
+        for p in wc_get("/products", {"category": cid, "per_page": 50, "status": "publish", "_fields": "id,name,categories,attributes,short_description"}) or []:
+            cand.setdefault(p.get("id"), p)
+    for q in () if cand else dict.fromkeys(x for x in qs if x and len(x) >= 2):
         for p in wc_get("/products", {"search": q, "per_page": 10, "status": "publish", "_fields": "id,name,categories,attributes,short_description"}) or []:
             cand.setdefault(p.get("id"), p)
     nt, bl = _tokens(name), (brand or "").lower()
@@ -118,6 +141,7 @@ def write_note(group, supplier, examples, ref_text) -> dict:
         for v in group["variants"])
     ex = "\n\n".join(f"### {r['name']}" + (f" (מחיר {r['price']:g})" if r.get("price") else "") + f"\n{(r['body'] or '')[:1200]}"
                      for r in examples) or "(אין דוגמאות)"
-    return SI._ask(_PROMPT.format(name=group["name"], brand=group.get("brand") or "", supplier=supplier or "",
+    return SI._ask(_PROMPT.format(name=group["name"], brand=group.get("brand") or "",
+                                  pos_cat=pos_category(group) or "לא ידוע", supplier=supplier or "",
                                   warranty=group.get("warranty") or "לא נקבעה",
                                   variants=vs, ref=ref_text, examples=ex), _SCHEMA)
