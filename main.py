@@ -10527,6 +10527,78 @@ def wa_send(body: WaSend, x_admin_key: Optional[str] = Header(None)):
     return _wa_guard(wa.send_reply, body.phone, body.text)
 
 
+# ── 🎙️ קול: הקראה, הכתבה ותמלול (voice.py). בלי SONIOX_API_KEY הכול מוסתר בממשק ──
+class WaSpeak(BaseModel):
+    text: str
+    voice: str = ""
+    speed: float = 1.0
+
+
+def _voice_guard(fn, *a, **k):
+    import voice
+    if not voice.ready():
+        raise HTTPException(503, "שירות הקול לא מוגדר")
+    try:
+        return fn(*a, **k)
+    except voice.VoiceError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/admin/wa/voice/config")
+def wa_voice_config(x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import voice
+    vs = []
+    if voice.ready():
+        try:
+            vs = voice.voices()
+        except voice.VoiceError:   # רשימת הקולות היא נוחות — הקראה עובדת גם עם קול ברירת המחדל
+            pass
+    return {"ready": voice.ready(), "voices": vs, "default_voice": voice.DEFAULT_VOICE}
+
+
+@app.post("/api/admin/wa/voice/session")
+def wa_voice_session(x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import voice
+    return _voice_guard(voice.live_session)
+
+
+@app.post("/api/admin/wa/voice/speak")
+def wa_voice_speak(body: WaSpeak, x_admin_key: Optional[str] = Header(None)):
+    """mp3 של הטקסט. 204 = אין מה להקריא (הודעה של אימוג'י בלבד)."""
+    _require_admin(x_admin_key)
+    import voice
+    from fastapi.responses import Response
+    data = _voice_guard(voice.speak, body.text, body.voice, body.speed)
+    if not data:
+        return Response(status_code=204)
+    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/admin/wa/voice/transcribe")
+def wa_voice_transcribe(wamid: str, x_admin_key: Optional[str] = Header(None)):
+    """תמלול הודעה קולית של לקוח. נשמר אצלנו — כל הודעה מתומללת פעם אחת."""
+    _require_admin(x_admin_key)
+    import voice
+    import wa
+    k = "wa_stt:" + hashlib.sha256(wamid.encode()).hexdigest()[:40]
+    hit = db.sales_state_get(k)
+    if hit is not None:
+        return {"text": hit, "cached": True}
+    if not db.wa_msg_get(wamid):
+        raise HTTPException(404, "הודעה לא נמצאה")
+    try:
+        data, mime = wa.serve_media(wamid)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"ההקלטה לא זמינה: {str(e)[:120]}")
+    if not (mime or "").startswith("audio/"):
+        raise HTTPException(400, "זו לא הודעה קולית")
+    text = _voice_guard(voice.transcribe, data, mime)
+    db.sales_state_set(k, text)
+    return {"text": text, "cached": False}
+
+
 @app.post("/api/admin/wa/test-order-confirm")
 def wa_test_order_confirm(phone: str, order: str, name: str = "בדיקה",
                           x_admin_key: Optional[str] = Header(None)):
