@@ -15,6 +15,7 @@
 import logging
 import os
 import re
+import time
 from datetime import datetime
 
 import requests
@@ -240,7 +241,38 @@ def li_pos_sku(li: dict) -> str:
     for m in (li.get("meta_data") or []):
         if m.get("key") == "_gm_pos_sku" and str(m.get("value") or "").strip():
             return str(m.get("value")).strip()
-    return str(li.get("sku") or "").strip()
+    sku = str(li.get("sku") or "").strip()
+    return sku or _variation_pos_sku(li.get("product_id"), li.get("variation_id"))
+
+
+_var_pos_cache = {}   # (מוצר, וריאציה) → (מק"ט או "", זמן)
+
+
+def _variation_pos_sku(product_id, variation_id) -> str:
+    """מק"ט הקופה של וריאציה שאין לה SKU באתר כי הוא תפוס במוצר עצמאי (WC אוסר כפילות):
+    שלטי מהדורה שמופיעים גם לבד וגם תחת DualSense 2745 — נשמר במטא `_gm_pos_sku` (28/12/2026)."""
+    if not (product_id and variation_id):
+        return ""
+    key = (int(product_id), int(variation_id))
+    hit = _var_pos_cache.get(key)
+    if hit and time.time() - hit[1] < 3600:
+        return hit[0]
+    creds = _wc_creds()
+    if not creds:
+        return ""
+    base, k, s = creds
+    try:
+        r = requests.get(f"{base}/wp-json/wc/v3/products/{key[0]}/variations/{key[1]}",
+                         params={"_fields": "id,sku,meta_data"}, auth=(k, s), timeout=20)
+        if not r.ok:
+            return ""      # לא נשמר במטמון — ינוסה שוב
+        val = next((str(m.get("value") or "").strip() for m in r.json().get("meta_data") or []
+                    if m.get("key") == "_gm_pos_sku"), "")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("variation pos sku lookup failed for %s: %s", key, e)
+        return ""
+    _var_pos_cache[key] = (val, time.time())
+    return val
 
 
 def _handle_order(o: dict, catalog: dict, pins: dict = None, only_skus=None) -> list:
