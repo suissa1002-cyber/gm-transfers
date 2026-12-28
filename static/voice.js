@@ -272,7 +272,7 @@ async function vxPickShow(cur){
   const b=document.getElementById('vxMic'); vxPickHide(); if(!b||!ds.length) return;
   const el=document.createElement('div'), r=b.getBoundingClientRect(); el.id='vxPick'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','בחירת מיקרופון');
   el.innerHTML=`<div class="vxk-h"><b>לא שומע אותך</b><button onclick="vxPickHide()" aria-label="סגירה">✕</button></div><p>${ds.length>1?'באיזה מיקרופון להשתמש?':'זה המיקרופון היחיד שמחובר למחשב:'}</p>`+
-    ds.map((d,i)=>{ const n=vxMicName(d.label), on=n===vxMicName(cur); return `<button class="vxk-r ${on?'on':''}" data-i="${i}">${icoI('mic',16)}<span><bdi>${escW(n)}</bdi>${/MacBook/i.test(n)?'<small>לא קולט כשהמחשב סגור</small>':''}</span>${on?'<i>בשימוש</i>':''}</button>`; }).join('');
+    ds.map((d,i)=>{ const n=vxMicName(d.label), on=n===vxMicName(cur); return `<button class="vxk-r ${on?'on':''}" data-i="${i}">${icoI('mic',16)}<span class="vxk-n"><bdi>${escW(n)}</bdi>${/MacBook/i.test(n)?'<small>לא קולט כשהמחשב סגור</small>':''}</span>${on?'<i>בשימוש</i>':''}</button>`; }).join('');
   el.style.left=Math.max(8,Math.min(r.left,innerWidth-308))+'px'; el.style.bottom=(innerHeight-r.top+10)+'px'; document.body.appendChild(el);
   el.querySelectorAll('.vxk-r').forEach(x=>x.onclick=()=>{ const id=ds[+x.dataset.i].deviceId; vxSetPref('mic',id); VX.micId=''; vxPickHide(); if(VX.rec) VX.rec.use(id); else vxMic(); });
 }
