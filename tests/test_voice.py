@@ -23,14 +23,14 @@ def fails(fn, part):
 
 # ── תור ──
 fails(lambda: v.transcribe(b""), "ריקה")
-fails(lambda: v.transcribe(b"x"), "ה-Mac")                 # אף פעם לא התחבר → תשובה מיידית, לא המתנה
-assert v.agent_next(0) is None and v.online()
+fails(lambda: v.transcribe(b"x"), "לא מחובר")                 # אף פעם לא התחבר → תשובה מיידית, לא המתנה
+assert v.stt.next(0) is None and v.stt.online()
 
 
 def agent(n, fn):
     def run():
         for _ in range(n):
-            j = v.agent_next(5)
+            j = v.stt.next(5)
             if j:
                 fn(*j)
     t = threading.Thread(target=run)
@@ -38,17 +38,24 @@ def agent(n, fn):
     return t
 
 
-t = agent(3, lambda i, d: v.agent_done(i, " טקסט " + d.decode()))
+t = agent(3, lambda i, d: v.stt.done(i, " טקסט " + d.decode()))
 out = {}
 ts = [threading.Thread(target=lambda k=k: out.update({k: v.transcribe(k.encode())})) for k in "abc"]
 [x.start() for x in ts]; [x.join() for x in ts]; t.join()
 assert out == {k: "טקסט " + k for k in "abc"}, out          # כל אחד מקבל את התשובה שלו
-t = agent(1, lambda i, d: v.agent_done(i, error="התמלול נכשל")); fails(lambda: v.transcribe(b"x"), "נכשל"); t.join()
+t = agent(1, lambda i, d: v.stt.done(i, error="התמלול נכשל")); fails(lambda: v.transcribe(b"x"), "נכשל"); t.join()
 fails(lambda: v.transcribe(b"x", 0.1), "יותר מדי זמן")
-assert not v._Q and not v._J                                # פג הזמן → לא נשאר בתור
-v.agent_done("no-such-job", "x")
-v.warm(); assert v.agent_next(0) == ("warm", b"") and v.agent_next(0) is None
-v._S["seen"] = time.time() - 100; assert not v.online()
+assert not v.stt.q and not v.stt.j                                # פג הזמן → לא נשאר בתור
+v.stt.done("no-such-job", "x")
+v.stt.warm(); assert v.stt.next(0) == ("warm", b"") and v.stt.next(0) is None
+v.stt.seen = time.time() - 100; assert not v.stt.online()
+
+# הקראה: תור נפרד, ומשפט שחוזר לא מיוצר שוב
+fails(lambda: v.speak("שלום"), "הקול הטבעי")
+v.tts.next(0); n = []
+t = threading.Thread(target=lambda: [v.tts.done(j[0], b"mp3:" + j[1]) or n.append(1) for j in [v.tts.next(5)]]); t.start()
+assert v.speak(" מה  לענות? ") == "mp3:מה לענות?".encode() == v.speak("מה לענות?") and len(n) == 1; t.join()
+fails(lambda: v.speak(""), "ריק"); fails(lambda: v.speak("א" * 700), "ארוך")
 
 # ── הקראה: הפונקציות הטהורות מתוך voice.js ──
 src = open(os.path.join(ROOT, "static", "voice.js"), encoding="utf-8").read()

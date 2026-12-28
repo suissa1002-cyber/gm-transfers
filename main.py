@@ -10540,15 +10540,33 @@ def _voice_run(data: bytes) -> str:
 def wa_voice_config(x_admin_key: Optional[str] = Header(None)):
     _require_admin(x_admin_key)
     import voice
-    return {"ready": True, "stt": voice.online()}
+    return {"ready": True, "stt": voice.stt.online(), "tts": voice.tts.online()}
 
 
 @app.post("/api/admin/wa/voice/warm")
 def wa_voice_warm(x_admin_key: Optional[str] = Header(None)):
     _require_admin(x_admin_key)
     import voice
-    voice.warm()
-    return {"stt": voice.online()}
+    voice.stt.warm()
+    voice.tts.warm()
+    return {"stt": voice.stt.online(), "tts": voice.tts.online()}
+
+
+class WaSpeak(BaseModel):
+    text: str
+
+
+@app.post("/api/admin/wa/voice/speak")
+def wa_voice_speak(body: WaSpeak, x_admin_key: Optional[str] = Header(None)):
+    """mp3 של משפט. 503 = ה-Mac לא זמין → הדפדפן עובר לקול המובנה של המכשיר."""
+    _require_admin(x_admin_key)
+    import voice
+    from fastapi.responses import Response
+    try:
+        data = voice.speak(body.text)
+    except voice.VoiceError as e:
+        raise HTTPException(503, str(e))
+    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/admin/wa/voice/dictate")
@@ -10584,27 +10602,45 @@ def wa_voice_transcribe(wamid: str, x_admin_key: Optional[str] = Header(None)):
 
 class VoiceDone(BaseModel):
     id: str
+    kind: str = "stt"
     text: str = ""
     error: str = ""
 
 
-# ⚠️ בכוונה לא תחת /api/admin/wa: נתיב לא ממופה = בעלים בלבד (perms.py), עובד לא ימשוך הקלטות מהתור
-@app.get("/api/admin/voice-agent/next")
-def voice_agent_next(x_admin_key: Optional[str] = Header(None)):
-    _require_admin(x_admin_key)
+def _voice_agent_auth(key):
+    """מחשבי הקול: מפתח משלהם שפותח רק את התור — לא מפתח ניהול על מחשב נוסף."""
+    import voice
+    if not voice.agent_ok(key or ""):
+        raise HTTPException(401, "unauthorized")
+
+
+@app.get("/api/voice-agent/next")
+def voice_agent_next(kind: str = "stt", x_voice_key: Optional[str] = Header(None)):
+    _voice_agent_auth(x_voice_key)
     import voice
     from fastapi.responses import Response
-    j = voice.agent_next()
+    if kind not in voice.QUEUES:
+        raise HTTPException(400, "kind לא מוכר")
+    j = voice.QUEUES[kind].next()
     if not j:
         return Response(status_code=204)
     return Response(j[1], media_type="application/octet-stream", headers={"X-Job": j[0]})
 
 
-@app.post("/api/admin/voice-agent/done")
-def voice_agent_done(body: VoiceDone, x_admin_key: Optional[str] = Header(None)):
-    _require_admin(x_admin_key)
+@app.post("/api/voice-agent/done")
+def voice_agent_done(body: VoiceDone, x_voice_key: Optional[str] = Header(None)):
+    _voice_agent_auth(x_voice_key)
     import voice
-    voice.agent_done(body.id, body.text, body.error)
+    voice.QUEUES["tts" if body.kind == "tts" else "stt"].done(body.id, body.text, body.error)
+    return {"ok": True}
+
+
+@app.post("/api/voice-agent/done-audio")
+def voice_agent_done_audio(id: str, audio: bytes = Body(..., media_type="application/octet-stream"),
+                           x_voice_key: Optional[str] = Header(None)):
+    _voice_agent_auth(x_voice_key)
+    import voice
+    voice.tts.done(id, audio)
     return {"ok": True}
 
 

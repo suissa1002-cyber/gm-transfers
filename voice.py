@@ -1,87 +1,131 @@
 """
-קול בוואטסאפ — תמלול חינמי. ההקראה עצמה נעשית בטלפון (הקול העברי המובנה), ראו static/voice.js.
+קול בוואטסאפ — חינמי, רץ על מחשבים שלנו (agents/voice_stt, אפשר כמה במקביל): תמלול (מודל ivrit.ai) והקראה (BlueV3, קול Daniel).
 
-28/12/2026, אסי: "חינמי או Claude בחבילה" — אין כאן ספק בתשלום. ל-API של Claude אין קלט קולי, ולכן
-התמלול רץ על ה-Mac של אסי (agents/voice_stt, מודל ivrit.ai). השרת הוא רק תור: דפדפן → תור → Mac → תשובה.
-התור בזיכרון: השרת רץ כתהליך אחד, ואם הוא עולה מחדש באמצע — מקליטים שוב.
+28/12/2026, אסי: "חינמי או Claude בחבילה" — אין כאן ספק בתשלום, וטקסט של לקוחות לא יוצא לאף חברה.
+השרת הוא רק תור: דפדפן → תור → Mac → תשובה. לכן זה עובד מכל טלפון ומחשב שמחובר לגרינוס.
+התור בזיכרון: השרת רץ כתהליך אחד, ואם הוא עולה מחדש באמצע — מנסים שוב.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import threading
 import time
 import uuid
+from collections import OrderedDict
 
 MAX_AUDIO = 16 * 1024 * 1024
-ALIVE = 60            # ה-Mac שואל כל ~25 שניות; בתמלול ארוך הוא לא שואל, ולכן יש מרווח
+MAX_SPEAK = 600       # הדפדפן שולח משפט-משפט
+ALIVE = 60            # ה-Mac שואל כל ~25 שניות; באמצע עבודה הוא לא שואל, ולכן יש מרווח
+
+
+# מפתח המחשבים שמריצים את הקול (agents/voice_stt) — פותח רק את התור הזה. כאן רק ה-hash.
+AGENT_KEY_SHA256 = "44ff38f54d65c56f7d15b82664e1aaace11c6862a86ce741171b1fa60cadcfec"
+
+
+def agent_ok(key: str) -> bool:
+    return hmac.compare_digest(hashlib.sha256((key or "").encode()).hexdigest(), AGENT_KEY_SHA256)
 
 
 class VoiceError(RuntimeError):
     pass
 
 
-_C = threading.Condition()
-_Q: list = []         # [id]
-_J: dict = {}         # id → {"data", "text", "error", "done", "taken"}
-_S = {"seen": 0.0, "warm": False}
+class Queue:
+    """תור עבודה אחד מול תהליך אחד ב-Mac."""
+
+    def __init__(self, off: str):
+        self.off, self.c = off, threading.Condition()
+        self.q: list = []
+        self.j: dict = {}
+        self.seen, self.want_warm = 0.0, False
+
+    def online(self) -> bool:
+        with self.c:
+            busy = any(j["taken"] and not j["done"] for j in self.j.values())
+            return time.time() - self.seen < (180 if busy else ALIVE)
+
+    def warm(self):
+        """עוד רגע יצטרכו → שהמודל יעלה לזיכרון כבר עכשיו."""
+        with self.c:
+            self.want_warm = True
+            self.c.notify_all()
+
+    def run(self, data: bytes, max_wait: float):
+        if not self.online():
+            raise VoiceError(self.off)
+        jid = uuid.uuid4().hex
+        j = {"data": data, "out": None, "error": "", "done": False, "taken": False}
+        with self.c:
+            self.j[jid] = j
+            self.q.append(jid)
+            self.c.notify_all()
+            ok = self.c.wait_for(lambda: j["done"], max_wait)
+            self.j.pop(jid, None)
+            if jid in self.q:
+                self.q.remove(jid)
+        if not ok:
+            raise VoiceError("זה לוקח יותר מדי זמן — נסה שוב")
+        if j["error"]:
+            raise VoiceError(j["error"])
+        return j["out"]
+
+    # ── צד ה-Mac ──
+    def next(self, wait: float = 25):
+        """(id, bytes) · ("warm", b"") · None אם אין עבודה."""
+        with self.c:
+            self.seen = time.time()
+            self.c.wait_for(lambda: self.q or self.want_warm, wait)
+            self.seen = time.time()
+            if self.q:
+                self.want_warm = False
+                jid = self.q.pop(0)
+                self.j[jid]["taken"] = True
+                return jid, self.j[jid]["data"]
+            if self.want_warm:
+                self.want_warm = False
+                return "warm", b""
+            return None
+
+    def done(self, jid: str, out=None, error: str = ""):
+        with self.c:
+            self.seen = time.time()
+            j = self.j.get(jid)
+            if j:
+                j.update(out=out, error=error or "", done=True, data=b"")
+                self.c.notify_all()
 
 
-def online() -> bool:
-    with _C:
-        busy = any(j["taken"] and not j["done"] for j in _J.values())
-        return time.time() - _S["seen"] < (180 if busy else ALIVE)
-
-
-def warm():
-    """מתחילים לדבר בעוד רגע → שהמודל יעלה לזיכרון כבר עכשיו."""
-    with _C:
-        _S["warm"] = True
-        _C.notify_all()
+stt = Queue("התמלול לא זמין: מחשב התמלול לא מחובר כרגע")
+tts = Queue("הקול הטבעי לא זמין כרגע")
+QUEUES = {"stt": stt, "tts": tts}
 
 
 def transcribe(data: bytes, max_wait: float = 60) -> str:
     if not data or len(data) > MAX_AUDIO:
         raise VoiceError("הקלטה ריקה או גדולה מדי")
-    if not online():
-        raise VoiceError("התמלול לא זמין: ה-Mac כבוי או לא מחובר לרשת")
-    jid = uuid.uuid4().hex
-    j = {"data": data, "text": "", "error": "", "done": False, "taken": False}
-    with _C:
-        _J[jid] = j
-        _Q.append(jid)
-        _C.notify_all()
-        ok = _C.wait_for(lambda: j["done"], max_wait)
-        _J.pop(jid, None)
-        if jid in _Q:
-            _Q.remove(jid)
-    if not ok:
-        raise VoiceError("התמלול לוקח יותר מדי זמן — נסה שוב")
-    if j["error"]:
-        raise VoiceError(j["error"])
-    return j["text"]
+    return (stt.run(data, max_wait) or "").strip()
 
 
-# ── צד ה-Mac ──
-def agent_next(wait: float = 25):
-    """(id, bytes) · ("warm", b"") · None אם אין עבודה."""
-    with _C:
-        _S["seen"] = time.time()
-        _C.wait_for(lambda: _Q or _S["warm"], wait)
-        _S["seen"] = time.time()
-        if _Q:
-            _S["warm"] = False
-            jid = _Q.pop(0)
-            _J[jid]["taken"] = True
-            return jid, _J[jid]["data"]
-        if _S["warm"]:
-            _S["warm"] = False
-            return "warm", b""
-        return None
+_CACHE: "OrderedDict[str, bytes]" = OrderedDict()      # "מה לענות?", "נשלח." וכו' חוזרים כל הזמן
+_CACHE_BYTES = 16 * 1024 * 1024
+_CL = threading.Lock()
 
 
-def agent_done(jid: str, text: str = "", error: str = ""):
-    with _C:
-        _S["seen"] = time.time()
-        j = _J.get(jid)
-        if j:
-            j.update(text=(text or "").strip(), error=error or "", done=True, data=b"")
-            _C.notify_all()
+def speak(text: str, max_wait: float = 40) -> bytes:
+    """mp3 של משפט אחד. הטקסט כבר נוקה לדיבור בדפדפן (vxSpeakable)."""
+    t = " ".join((text or "").split())
+    if not t or len(t) > MAX_SPEAK:
+        raise VoiceError("טקסט ריק או ארוך מדי")
+    with _CL:
+        if t in _CACHE:
+            _CACHE.move_to_end(t)
+            return _CACHE[t]
+    data = tts.run(t.encode("utf-8"), max_wait)
+    if not data:
+        raise VoiceError("ההקראה נכשלה")
+    with _CL:
+        _CACHE[t] = data
+        while sum(map(len, _CACHE.values())) > _CACHE_BYTES:
+            _CACHE.popitem(last=False)
+    return data
