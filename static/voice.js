@@ -170,12 +170,14 @@ function vxListen(opts){
   // זנב קצר אחרי העצירה, שהמילה האחרונה לא תיחתך
   const stop=()=>{ if(!over&&!closing){ closing=true; clearInterval(timer); setTimeout(()=>{ if(!over) send(); },250); } return done; };
   // מחשב נייד סגור: המיקרופון המובנה "עובד" אבל מחזיר אפסים גמורים. במחשב עוברים לבד למיקרופון אחר
-  let alive=false, dead=0, swaps=0, swapping=false; const tried=new Set();
+  let alive=false, dead=0, swaps=0, swapping=false, told=false; const tried=new Set();
   const label=()=>{ const t=stream&&stream.getAudioTracks()[0]; return (t&&t.label||'').replace(/^(Default|ברירת מחדל)\s*-\s*/i,'').replace(/\s*\((Built-in|Bluetooth)\)$/i,'').trim(); };
   const AU={channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true};
   const open=async id=>{ const s=await navigator.mediaDevices.getUserMedia({audio:id?{...AU,deviceId:{exact:id}}:AU}); if(over){ s.getTracks().forEach(t=>t.stop()); return false; } stream=s; alive=false; dead=0; return true; };
   const wire=()=>{ const c=VX.ctx, nd=new AudioWorkletNode(c,'vx-pcm'); src=c.createMediaStreamSource(stream); node=nd; mute=c.createGain(); mute.gain.value=0;
     nd.port.onmessage=e=>{ if(node===nd) hear(e.data); }; src.connect(nd); nd.connect(mute); mute.connect(c.destination); };
+  // בחירה ידנית באמצע הקלטה
+  const use=async id=>{ swapping=true; try{ mic(); if(await open(id)){ wire(); spoke=told=false; hot=0; t0=last=Date.now(); } }catch(e){ finish(new Error('המיקרופון שנבחר לא זמין')); } swapping=false; };
   const swap=async()=>{
     swapping=true; VX.micId=''; const was=label(), g=stream.getAudioTracks()[0].getSettings(); tried.add(g.groupId);
     try{
@@ -191,15 +193,15 @@ function vxListen(opts){
   const hear=b=>{ if(over) return; bufs.push(b);
     const a=new Int16Array(b); let q=0;
     if(!alive){ if(a.some(x=>x)){ alive=true; if(swaps){ VX.micId=stream.getAudioTracks()[0].getSettings().deviceId||''; toast('המיקרופון הקודם לא קלט — עברתי ל'+(label()||'מיקרופון אחר')+'. דבר עכשיו',true,4000); } } else dead++; } for(let i=0;i<a.length;i+=2) q+=a[i]*a[i]; const v=Math.sqrt(q/(a.length/2))/32768;
-    rms.push(v); if(rms.length>25) rms.shift();
+    rms.push(v); if(rms.length>25) rms.shift(); if(opts.onLevel) opts.onLevel(v);
     hot=v>Math.max(.006,Math.min(...rms)*2.4)?hot+1:0;           // ביחס לרעש הרקע של 2.5 השניות האחרונות (רכב)
-    if(hot>=2){ spoke=true; last=Date.now(); hotAt=bufs.length-1; if(segHot<0) segHot=Math.max(0,bufs.length-7); } };
+    if(hot>=2){ if(!spoke&&opts.onSpeech) opts.onSpeech(); spoke=true; last=Date.now(); hotAt=bufs.length-1; if(segHot<0) segHot=Math.max(0,bufs.length-7); } };
   (async()=>{
     try{
       if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.AudioWorkletNode)) throw new Error('הדפדפן הזה לא תומך בהקלטה');
       vxUnlock(); vxRoute('play-and-record');
       api(VX_BASE+'warm',{method:'POST'},15000).then(r=>{ if(!r.stt) finish(new Error('התמלול לא זמין: מחשב התמלול לא מחובר כרגע')); }).catch(()=>{});
-      try{ if(VX.micId) try{ await open(VX.micId); }catch(e){ VX.micId=''; } if(!stream&&!over) await open(); }      // micId = המיקרופון שעבד קודם בדף הזה
+      const want=VX.micId||vxPref('mic',''); try{ if(want) try{ await open(want); }catch(e){ if(e&&e.name==='NotAllowedError') throw e; VX.micId=''; } if(!stream&&!over) await open(); }      // micId = המיקרופון שעבד קודם בדף הזה
       catch(e){ throw new Error(e&&e.name==='NotAllowedError'?'אין הרשאה למיקרופון — אשר אותה בהגדרות הדפדפן':'המיקרופון לא זמין'); }
       if(over){ mic(); return; }
       const c=VX.ctx; if(c.state!=='running') await c.resume();
@@ -209,12 +211,13 @@ function vxListen(opts){
       wire(); t0=last=Date.now(); if(opts.onStart) opts.onStart();
       timer=setInterval(()=>{ const n=Date.now(); if(swapping) return;
         if(!alive&&!closing&&dead>=(swaps?40:20)&&!vxTouch()){ swap(); return; }                  // אייפון כמיקרופון / בלוטות' מתחברים כמה שניות
+        if(opts.onQuiet&&!spoke&&!told&&n-t0>3000){ told=true; opts.onQuiet(); }
         if(spoke?(opts.silence&&n-last>opts.silence):(opts.noSpeech&&n-t0>opts.noSpeech)) stop();
         else if(n-t0>(opts.max||120000)){ if(opts.onLimit) opts.onLimit(); stop(); }
         if(opts.onLive&&!over&&!closing&&!flying&&segHot>=0&&n>retry&&bufs.length-sent>=6&&bufs.length-segHot>=10&&hotAt>=sent-5) live(); },100);
     }catch(e){ finish(new Error(vxErr(e,'ההקלטה נכשלה'))); }
   })();
-  const rec={stop, cancel, done, cut, mic:()=>rec.label||''}; return rec;
+  const rec={stop, cancel, done, cut, use, mic:()=>rec.label||label()}; return rec;
 }
 
 /* ── בועה: הקראת טקסט / תמלול הודעה קולית ── */
@@ -259,9 +262,23 @@ function vxMicHTML(){
 function vxMicPaint(){ const b=document.getElementById('vxMic'); if(b) b.outerHTML=vxMicHTML(); }
 function vxMicStop(){ return VX.rec?VX.rec.stop().then(()=>true,()=>false):Promise.resolve(true); }   // false = הסוף לא תומלל, לא לשלוח
 function vxRecording(){ return !!VX.rec; }
-function vxLeave(){ if(VX.rec) VX.rec.cancel(); vxStopSay(); VX.playId=null; }   // מעבר שיחה: לא ממשיכים להקליט או להקריא
+function vxLeave(){ vxPickHide(); if(VX.rec) VX.rec.cancel(); vxStopSay(); VX.playId=null; }   // מעבר שיחה: לא ממשיכים להקליט או להקריא
+/* בחירת מיקרופון (מחשב בלבד): קופצת כשלא שומעים כלום 3 שניות. הבחירה נשמרת בדפדפן הזה */
+const vxMicName=l=>(l||'').replace(/^(Default|ברירת מחדל)\s*-\s*/i,'').replace(/\s*\((Built-in|Bluetooth)\)$/i,'').replace(/\s+/g,' ').trim();
+function vxPickHide(){ const e=document.getElementById('vxPick'); if(e) e.remove(); }
+async function vxPickShow(cur){
+  if(vxTouch()) return; let ds=[];
+  try{ ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.label&&!/^(default|communications|)$/.test(d.deviceId)); }catch(e){}
+  const b=document.getElementById('vxMic'); vxPickHide(); if(!b||!ds.length) return;
+  const el=document.createElement('div'), r=b.getBoundingClientRect(); el.id='vxPick'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','בחירת מיקרופון');
+  el.innerHTML=`<div class="vxk-h"><b>לא שומע אותך</b><button onclick="vxPickHide()" aria-label="סגירה">✕</button></div><p>${ds.length>1?'באיזה מיקרופון להשתמש?':'זה המיקרופון היחיד שמחובר למחשב:'}</p>`+
+    ds.map((d,i)=>{ const n=vxMicName(d.label), on=n===vxMicName(cur); return `<button class="vxk-r ${on?'on':''}" data-i="${i}">${icoI('mic',16)}<span><bdi>${escW(n)}</bdi>${/MacBook/i.test(n)?'<small>לא קולט כשהמחשב סגור</small>':''}</span>${on?'<i>בשימוש</i>':''}</button>`; }).join('');
+  el.style.left=Math.max(8,Math.min(r.left,innerWidth-308))+'px'; el.style.bottom=(innerHeight-r.top+10)+'px'; document.body.appendChild(el);
+  el.querySelectorAll('.vxk-r').forEach(x=>x.onclick=()=>{ const id=ds[+x.dataset.i].deviceId; vxSetPref('mic',id); VX.micId=''; vxPickHide(); if(VX.rec) VX.rec.use(id); else vxMic(); });
+}
 async function vxMic(){
   if(VX.rec){ vxMicStop(); return; }
+  vxPickHide();
   const ta=document.getElementById('waText'); if(!ta) return;
   vxUnlock(); vxStopSay(); if(VX.playId!=null){ const w=VX.playId; VX.playId=null; vxPaint(w); }
   const phone=S.waPhone; VX.busy=false;
@@ -272,6 +289,8 @@ async function vxMic(){
   const mine=el=>{ if(el.value===shown) return; base=el.value.trimEnd(); shown=el.value; rec.cut(); };   // הקלידו או מחקו באמצע
   const put=(el,t)=>{ el.value=shown=(base+' '+t).trim(); el.style.height='auto'; el.style.height=Math.min(130,el.scrollHeight)+'px'; el.scrollTop=el.scrollHeight; };
   const rec=VX.rec=vxListen({noSpeech:15000, silence:10000,
+    onLevel:v=>{ const b=document.getElementById('vxMic'); if(b) b.style.setProperty('--lv',Math.min(1,Math.sqrt(v/.12)).toFixed(2)); },
+    onQuiet:()=>{ if(VX.rec===rec) vxPickShow(rec.mic()); }, onSpeech:vxPickHide,
     onStart:()=>{ vxBeep(880,120); const el=cur(); if(el) el.placeholder='מקשיב… דבר עכשיו'; },
     onLive:t=>{ const el=cur(); if(!el) return; if(el.value!==shown) return mine(el); any=true; put(el,t); },
     onBusy:()=>{ VX.busy=true; vxMicPaint(); const el=cur(); if(el){ mine(el); el.readOnly=true; } },
@@ -280,7 +299,7 @@ async function vxMic(){
   try{
     const t=await rec.done, el=cur();
     if(t&&el) put(el,t);
-    else if(!t&&!any&&VX.rec===rec&&!rec.cancelled) toast('לא נשמע דיבור'+(rec.mic()?' במיקרופון '+rec.mic():'')+' — נסה שוב',false,4000);
+    else if(!t&&!any&&VX.rec===rec&&!rec.cancelled) toast('לא נשמע דיבור'+(rec.mic()?' במיקרופון '+rec.mic():'')+' — נסה שוב',false,4000), vxPickShow(rec.mic());
   }catch(e){ toast(any?'הסוף אולי לא נקלט — בדוק את הטקסט לפני השליחה':vxErr(e,'ההקלטה נכשלה'),false,4500); }
   box.readOnly=false; if(box.placeholder==='מקשיב… דבר עכשיו') box.placeholder=ph;
   if(VX.rec===rec) VX.rec=null;

@@ -1583,6 +1583,11 @@
   .vx-tr{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:13.5px}
   .vx-mic{width:42px;height:42px;flex:none;border-radius:50%!important}
   .vx-mic.on{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important;animation:vxp 1.4s infinite}
+  .vx-mic.on{animation:none;box-shadow:0 0 0 calc(var(--lv,0)*13px) rgba(220,38,38,.28);transition:box-shadow .1s linear}
+  #vxPick{position:fixed;z-index:9000;width:300px;background:var(--card,#fff);color:var(--txt);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:12px;font-size:14px}
+  #vxPick p{margin:2px 0 8px;color:var(--muted);font-size:13px} .vxk-h{display:flex;justify-content:space-between;align-items:center} .vxk-h button{background:none;border:0;color:var(--muted);font-size:15px;cursor:pointer;padding:4px 8px}
+  .vxk-r{display:flex;align-items:center;gap:9px;width:100%;padding:10px;margin-top:6px;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer;text-align:start} .vxk-r:hover,.vxk-r.on{border-color:var(--green);background:rgba(31,191,107,.08)}
+  .vxk-r span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .vxk-r small{display:block;color:var(--muted);font-size:11.5px} .vxk-r i{font-style:normal;font-size:11.5px;color:var(--green)}
   .vx-mic.busy::after{content:'';width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--green);animation:vxs .8s linear infinite}
   @keyframes vxs{to{transform:rotate(360deg)}}
   @keyframes vxp{50%{box-shadow:0 0 0 7px rgba(220,38,38,.22)}}
@@ -15832,6 +15837,6 @@ async function bootApp(){
   }
 })();
 </script>
-<script src="/static/voice.js?v=5"></script>
+<script src="/static/voice.js?v=6"></script>
 </body>
 </html>
