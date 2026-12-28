@@ -11,7 +11,7 @@ import logging
 from typing import Optional
 from datetime import datetime, timedelta
 
-from fastapi import FastAPI, HTTPException, Header, Request, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Header, Request, BackgroundTasks, Body
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -10527,66 +10527,49 @@ def wa_send(body: WaSend, x_admin_key: Optional[str] = Header(None)):
     return _wa_guard(wa.send_reply, body.phone, body.text)
 
 
-# ── 🎙️ קול: הקראה, הכתבה ותמלול (voice.py). בלי SONIOX_API_KEY הכול מוסתר בממשק ──
-class WaSpeak(BaseModel):
-    text: str
-    voice: str = ""
-    speed: float = 1.0
-
-
-def _voice_guard(fn, *a, **k):
+# ── 🎙️ קול: הכתבה ותמלול (voice.py = תור; המודל רץ על ה-Mac, agents/voice_stt). ההקראה בטלפון עצמו ──
+def _voice_run(data: bytes) -> str:
     import voice
-    if not voice.ready():
-        raise HTTPException(503, "שירות הקול לא מוגדר")
     try:
-        return fn(*a, **k)
+        return voice.transcribe(data)
     except voice.VoiceError as e:
-        raise HTTPException(502, str(e))
+        raise HTTPException(503, str(e))
 
 
 @app.get("/api/admin/wa/voice/config")
 def wa_voice_config(x_admin_key: Optional[str] = Header(None)):
     _require_admin(x_admin_key)
     import voice
-    vs = []
-    if voice.ready():
-        try:
-            vs = voice.voices()
-        except voice.VoiceError:   # רשימת הקולות היא נוחות — הקראה עובדת גם עם קול ברירת המחדל
-            pass
-    return {"ready": voice.ready(), "voices": vs, "default_voice": voice.DEFAULT_VOICE}
+    return {"ready": True, "stt": voice.online()}
 
 
-@app.post("/api/admin/wa/voice/session")
-def wa_voice_session(x_admin_key: Optional[str] = Header(None)):
+@app.post("/api/admin/wa/voice/warm")
+def wa_voice_warm(x_admin_key: Optional[str] = Header(None)):
     _require_admin(x_admin_key)
     import voice
-    return _voice_guard(voice.live_session)
+    voice.warm()
+    return {"stt": voice.online()}
 
 
-@app.post("/api/admin/wa/voice/speak")
-def wa_voice_speak(body: WaSpeak, x_admin_key: Optional[str] = Header(None)):
-    """mp3 של הטקסט. 204 = אין מה להקריא (הודעה של אימוג'י בלבד)."""
+@app.post("/api/admin/wa/voice/dictate")
+def wa_voice_dictate(audio: bytes = Body(..., media_type="application/octet-stream"),
+                     x_admin_key: Optional[str] = Header(None)):
+    """הכתבה: PCM 16kHz מהדפדפן → טקסט. ההקלטה לא נשמרת."""
     _require_admin(x_admin_key)
-    import voice
-    from fastapi.responses import Response
-    data = _voice_guard(voice.speak, body.text, body.voice, body.speed)
-    if not data:
-        return Response(status_code=204)
-    return Response(data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    return {"text": _voice_run(b"PCM1" + audio)}
 
 
 @app.post("/api/admin/wa/voice/transcribe")
 def wa_voice_transcribe(wamid: str, x_admin_key: Optional[str] = Header(None)):
     """תמלול הודעה קולית של לקוח. נשמר אצלנו — כל הודעה מתומללת פעם אחת."""
     _require_admin(x_admin_key)
-    import voice
     import wa
     k = "wa_stt:" + hashlib.sha256(wamid.encode()).hexdigest()[:40]
     hit = db.sales_state_get(k)
     if hit is not None:
         return {"text": hit, "cached": True}
-    if not db.wa_msg_get(wamid):
+    m = db.wa_msg_get(wamid)
+    if not m:
         raise HTTPException(404, "הודעה לא נמצאה")
     try:
         data, mime = wa.serve_media(wamid)
@@ -10594,9 +10577,35 @@ def wa_voice_transcribe(wamid: str, x_admin_key: Optional[str] = Header(None)):
         raise HTTPException(502, f"ההקלטה לא זמינה: {str(e)[:120]}")
     if not (mime or "").startswith("audio/"):
         raise HTTPException(400, "זו לא הודעה קולית")
-    text = _voice_guard(voice.transcribe, data, mime)
+    text = _voice_run(data)
     db.sales_state_set(k, text)
     return {"text": text, "cached": False}
+
+
+class VoiceDone(BaseModel):
+    id: str
+    text: str = ""
+    error: str = ""
+
+
+# ⚠️ בכוונה לא תחת /api/admin/wa: נתיב לא ממופה = בעלים בלבד (perms.py), עובד לא ימשוך הקלטות מהתור
+@app.get("/api/admin/voice-agent/next")
+def voice_agent_next(x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import voice
+    from fastapi.responses import Response
+    j = voice.agent_next()
+    if not j:
+        return Response(status_code=204)
+    return Response(j[1], media_type="application/octet-stream", headers={"X-Job": j[0]})
+
+
+@app.post("/api/admin/voice-agent/done")
+def voice_agent_done(body: VoiceDone, x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import voice
+    voice.agent_done(body.id, body.text, body.error)
+    return {"ok": True}
 
 
 @app.post("/api/admin/wa/test-order-confirm")

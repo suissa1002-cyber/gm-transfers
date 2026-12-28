@@ -1,6 +1,7 @@
 /* 🎙️ קול בוואטסאפ (28/12/2026, אסי: "אנחנו הרבה בנהיגה") — הקראה, הכתבה ומצב נהיגה.
    נטען אחרי הסקריפט הראשי של index.html ומשתמש בעוזרים שלו (S, api, authH, fetchT, escW, icoI, toast).
-   בלי מפתח בשרת (voice/config → ready:false) שום כפתור לא מוצג.
+   הכול חינם: ההקראה = הקול העברי שמובנה במכשיר (speechSynthesis); התמלול = המודל של ivrit.ai על ה-Mac
+   (agents/voice_stt), דרך תור בשרת. ל-Claude אין API קולי.
 
    כללים שלא לשבור:
    - הודעה במצב נהיגה נשלחת רק אחרי שהקראנו את התשובה וקיבלנו "שלח" מפורש (קול או כפתור).
@@ -13,15 +14,16 @@ Object.assign(_IPATHS,{
   car:'<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.700 10.600 16 10 16 10s-1.300-1.400-2.200-2.300c-.5-.4-1.100-.7-1.800-.7H5c-.6 0-1.100.4-1.400.9l-1.400 2.900A3.700 3.700 0 0 0 2 12v4c0 .6.400 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
 });
 
-const VX={ready:false, voices:[], def:'', tr:{}, playId:null, rec:null, au:null, ctx:null};
+const VX={ready:false, tr:{}, playId:null, rec:null, au:null, ctx:null};
 const VX_BASE='/api/admin/wa/voice/';
 const vxPref=(k,d)=>{ try{ return localStorage.getItem('tr_vx_'+k)||d; }catch(e){ return d; } };
 const vxSetPref=(k,v)=>{ try{ localStorage.setItem('tr_vx_'+k,v); }catch(e){} };
 
 async function vxInit(){
   if(VX._init) return; VX._init=true;
-  try{ const r=await api(VX_BASE+'config'); VX.ready=!!r.ready; VX.voices=r.voices||[]; VX.def=r.default_voice||''; }
+  try{ const r=await api(VX_BASE+'config'); VX.ready=!!r.ready; }
   catch(e){ VX._init=false; return; }
+  if(window.speechSynthesis) speechSynthesis.getVoices();      // הרשימה נטענת ברקע
   if(VX.ready&&S.view==='admin'&&S.adminTab==='wa') renderWa();
 }
 
@@ -34,11 +36,12 @@ const VX_SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 function vxUnlock(){
   if(!VX.au){ VX.au=new Audio(); VX.au.setAttribute('playsinline',''); }
   if(!VX.unlocked){ VX.unlocked=true; VX.au.src=VX_SILENT; VX.au.play().catch(()=>{ VX.unlocked=false; }); }
+  if(!VX.spoke&&window.speechSynthesis){ VX.spoke=true; const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }
   if(!VX.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(C) VX.ctx=new C(); }
   if(VX.ctx&&VX.ctx.state!=='running') VX.ctx.resume().catch(()=>{});
 }
 function vxRoute(t){ try{ if(navigator.audioSession) navigator.audioSession.type=t; }catch(e){} }
-function vxHush(){ if(VX.au) VX.au.pause(); if(VX._endPlay) VX._endPlay(false); }   // end() עצמו מאפס את _endPlay — לא לאפס לפניו, ההבטחה לא תיסגר
+function vxHush(){ if(VX.au) VX.au.pause(); if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending)) speechSynthesis.cancel(); if(VX._endPlay) VX._endPlay(false); }   // end() עצמו מאפס את _endPlay — לא לאפס לפניו, ההבטחה לא תיסגר
 // true = נוגן עד הסוף · false = נעצר באמצע · זורק = לא ניתן לנגן
 function vxPlay(url){
   vxHush(); vxRoute('playback');
@@ -49,19 +52,52 @@ function vxPlay(url){
     a.onended=()=>end(true); a.onerror=bad; a.src=url; a.play().catch(bad);
   });
 }
-async function vxFetchSpeech(text){
-  const r=await fetchT(VX_BASE+'speak',{method:'POST',headers:authH({'Content-Type':'application/json'}),
-    body:JSON.stringify({text,voice:vxPref('voice',VX.def),speed:Number(vxPref('speed','1'))||1})},60000);
-  if(r.status===204) return null;
-  if(!r.ok){ let d=''; try{ d=(await r.json()).detail; }catch(e){} throw new Error(d||'ההקראה נכשלה'); }
-  return r.blob();
+// טקסט → משהו שנשמע טבעי בקול
+function vxSpeakable(text){
+  const num='(\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.(\\d{1,2}))?', nis='(?:₪|ש"ח|ש״ח|שח(?![\\u05d0-\\u05ea]))';
+  const sh=(_,w,c)=>{ c=Number((c||'').padEnd(2,'0')); return w.replace(/,/g,'')+' שקלים'+(c?` ו-${c} אגורות`:''); };
+  let t=String(text||'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'')
+    .replace(/(?:https?:\/\/|www\.)\S+/gi,u=>/payplus/i.test(u)?' קישור לתשלום ':' קישור ')
+    .replace(/\n?\[[^\[\]\n]*·[^\[\]\n]*\]\s*$/,'')                       // שורת הכפתורים בסוף תבנית
+    .replace(/\[(?:image|video|audio|document|file|sticker)[^\]]*\]/g,' ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u2190-\u21FF\u2300-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]+/gu,' ').replace(/[*_~`]+/g,'')
+    .replace(new RegExp(nis+'\\s*'+num,'g'),sh).replace(new RegExp(num+'\\s*'+nis,'g'),sh)
+    .replace(/(^|\s)מס['׳]\s*(?=#?\d)/g,'$1מספר ').replace(/#(?=\d)/g,'');
+  t=t.split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).map(x=>x+(/[.,!?:;…]$/.test(x)?'':'.')).join(' ');
+  if(t.length>1500) t=t.slice(0,1500).replace(/\s\S*$/,'')+'… ההודעה ארוכה, ההמשך על המסך.';
+  return /[\p{L}\p{N}]/u.test(t)?t:'';
+}
+function vxLang(t){ const n=r=>(t.match(r)||[]).length; if(n(/[\u05d0-\u05ea]/g)) return 'he';   // שם מוצר באנגלית בתוך משפט עברי = עברית
+  const c={ar:n(/[\u0621-\u064a]/g),ru:n(/[\u0400-\u04ff]/g),en:n(/[A-Za-z]/g)}, b=Object.keys(c).sort((x,y)=>c[y]-c[x])[0]; return c[b]?b:'he'; }
+function vxVoices(l){ const re=l==='he'?/^(he|iw)\b/i:new RegExp('^'+l+'\\b','i');
+  return (window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>re.test(v.lang.replace('_','-')))
+    .sort((a,b)=>/premium|enhanced|natural|google|משופר/i.test(b.name)-/premium|enhanced|natural|google|משופר/i.test(a.name)); }
+function vxChunks(t){   // Chrome קוטע הקראה ארוכה באמצע — משפטים, עד ~180 תווים
+  const o=[]; for(const p of t.match(/[^.!?…]+(?:[.!?…]+(?=\s|$)|[.!?…]|$)+/g)||[t]) for(const w of p.trim().match(/.{1,180}(?:\s|$)|.{1,180}/g)||[]){
+    if(o.length&&(o[o.length-1]+' '+w).length<180) o[o.length-1]+=' '+w.trim(); else o.push(w.trim()); }
+  return o; }
+function vxUtter(t){
+  vxRoute('playback');
+  return new Promise((ok,no)=>{
+    const u=VX.utt=new SpeechSynthesisUtterance(t), l=vxLang(t), vs=vxVoices(l), want=vxPref('voice','');   // VX.utt: בלי הפניה חיה onend הולך לאיבוד
+    const v=(l==='he'&&vs.find(x=>x.voiceURI===want))||vs[0]; if(v) u.voice=v; u.lang=v?v.lang:({he:'he-IL',ar:'ar-SA',ru:'ru-RU',en:'en-US'})[l];
+    u.rate=Number(vxPref('speed','1'))||1;
+    let on=false, t0=Date.now(), w;
+    const end=x=>{ if(VX._endPlay!==end) return; VX._endPlay=null; clearInterval(w); u.onend=u.onerror=u.onstart=null; ok(x); };
+    const bad=()=>{ if(VX._endPlay!==end) return; VX._endPlay=null; clearInterval(w); no(new Error(vs.length?'המכשיר לא הצליח להקריא':'אין קול עברי במכשיר הזה')); };
+    VX._endPlay=end; u.onstart=()=>{ on=true; }; u.onend=()=>end(true); u.onerror=bad;
+    // אייפון לפעמים לא מודיע שסיים — בודקים לבד
+    w=setInterval(()=>{ const busy=speechSynthesis.speaking||speechSynthesis.pending; if(busy) on=on||speechSynthesis.speaking;
+      if(!busy&&on&&Date.now()-t0>800) end(true); else if(!on&&Date.now()-t0>5000){ speechSynthesis.cancel(); bad(); } },400);
+    speechSynthesis.speak(u);
+  });
 }
 async function vxSay(text){
-  const tk=VX._sayTk={}; const b=await vxFetchSpeech(text);
-  if(VX._sayTk!==tk) return false;                 // נעצר בזמן שההקלטה נטענה
-  if(!b) return true;
-  const u=URL.createObjectURL(b);
-  try{ return await vxPlay(u); } finally{ URL.revokeObjectURL(u); }
+  if(!window.speechSynthesis) throw new Error('הדפדפן הזה לא תומך בהקראה');
+  const busy=speechSynthesis.speaking||speechSynthesis.pending; vxHush(); const tk=VX._sayTk={};
+  if(busy) await new Promise(r=>setTimeout(r,80));              // speak מיד אחרי cancel נבלע
+  for(const c of vxChunks(vxSpeakable(text))){ if(VX._sayTk!==tk) return false; if(!await vxUtter(c)) return false; }
+  return VX._sayTk===tk;
 }
 function vxStopSay(){ VX._sayTk=null; vxHush(); }
 function vxBeep(f,ms){
@@ -70,56 +106,54 @@ function vxBeep(f,ms){
   g.gain.exponentialRampToValueAtTime(.001,t+(ms||160)/1000); o.connect(g); g.connect(c.destination); o.start(); o.stop(t+(ms||160)/1000);
 }
 
-/* ── הקשבה חיה ──
-   opts: onText(text) · silence: מ"ש שקט אחרי דיבור שמסיימים · noSpeech: מ"ש בלי דיבור שמוותרים · quick: לסיים מיד בסוף משפט */
+/* ── הקשבה ──
+   מקליט, מזהה מתי הפסיקו לדבר, ושולח לתמלול. opts: silence: מ"ש שקט אחרי דיבור שמסיימים · noSpeech: מ"ש בלי דיבור שמוותרים · max · onStart · onBusy */
 const VX_WORKLET=`class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.p=0;this.s=0;this.n=0;this.b=new Int16Array(1600);this.i=0}
 process(I){const c=I[0]&&I[0][0];if(!c)return true;for(let k=0;k<c.length;k++){this.s+=c[k];this.n++;this.p++;if(this.p>=this.r){this.p-=this.r;const v=Math.max(-1,Math.min(1,this.s/this.n));this.s=0;this.n=0;
 this.b[this.i++]=v<0?v*32768:v*32767;if(this.i===1600){this.port.postMessage(this.b.slice(0).buffer);this.i=0}}}return true}}registerProcessor('vx-pcm',P)`;
 function vxListen(opts){
   opts=opts||{};
-  let ws=null, stream=null, src=null, node=null, mute=null, timer=null, limit=null, queue=[], fin='', tmp='', last=0, t0=0, over=false, closing=false, tail=false, res, rej;
+  let stream=null, src=null, node=null, mute=null, timer=null, bufs=[], rms=[], last=0, t0=0, spoke=false, hot=0, over=false, closing=false, res, rej;
   const done=new Promise((a,b)=>{ res=a; rej=b; });
-  const text=()=>(fin+tmp).replace(/\s+/g,' ').trim();
   const mic=()=>{ if(stream) stream.getTracks().forEach(t=>t.stop()); [src,node,mute].forEach(n=>{ try{ n&&n.disconnect(); }catch(e){} }); stream=src=node=mute=null; };
-  const finish=(err)=>{ if(over) return; over=true; clearInterval(timer); clearTimeout(limit); mic(); try{ ws&&ws.close(); }catch(e){}
-    if(err&&!text()) rej(err); else res(text()); };
-  const stop=()=>{ if(over||closing) return done; closing=true; limit=setTimeout(()=>finish(),9000);
-    setTimeout(()=>{ if(over) return; const had=queue.length||ws; mic(); tail=true;      // זנב קצר, שהמילה האחרונה לא תיחתך
-      if(ws&&ws._ok) ws.send(''); else if(!had) finish(); },300); return done; };
-  const cancel=()=>{ if(over) return; fin=tmp=''; finish(); };
+  const finish=(err,text)=>{ if(over) return; over=true; clearInterval(timer); mic(); bufs=[]; if(err) rej(err); else res(text||''); };
+  const cancel=()=>{ rec.cancelled=true; finish(); };
+  const send=async()=>{
+    const pcm=new Blob(bufs); mic(); if(opts.onBusy) opts.onBusy();
+    if(pcm.size<6400) return finish();                           // פחות מ-0.2 שנייה
+    for(let i=0;;i++){                                           // קליטה נופלת בדרך → אותה הקלטה נשלחת שוב, לא מקליטים מחדש
+      try{ const r=await api(VX_BASE+'dictate',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:pcm},70000); return finish(null,(r.text||'').replace(/\s+/g,' ').trim()); }
+      catch(e){ if(over) return; if(e.status||i>=2) return finish(new Error(vxErr(e,'התמלול נכשל — אולי הקליטה חלשה'))); await new Promise(r=>setTimeout(r,1200)); }
+    }
+  };
+  // זנב קצר אחרי העצירה, שהמילה האחרונה לא תיחתך
+  const stop=()=>{ if(!over&&!closing){ closing=true; clearInterval(timer); setTimeout(()=>{ if(!over) send(); },250); } return done; };
+  const hear=b=>{ if(over) return; bufs.push(b);
+    const a=new Int16Array(b); let q=0; for(let i=0;i<a.length;i+=2) q+=a[i]*a[i]; const v=Math.sqrt(q/(a.length/2))/32768;
+    rms.push(v); if(rms.length>25) rms.shift();
+    hot=v>Math.max(.006,Math.min(...rms)*2.4)?hot+1:0;           // ביחס לרעש הרקע של 2.5 השניות האחרונות (רכב)
+    if(hot>=2){ spoke=true; last=Date.now(); } };
   (async()=>{
     try{
       if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.AudioWorkletNode)) throw new Error('הדפדפן הזה לא תומך בהקלטה');
       vxUnlock(); vxRoute('play-and-record');
-      const sess=api(VX_BASE+'session',{method:'POST'},20000); sess.catch(()=>{});
+      api(VX_BASE+'warm',{method:'POST'},15000).then(r=>{ if(!r.stt) finish(new Error('התמלול לא זמין: ה-Mac כבוי או לא מחובר לרשת')); }).catch(()=>{});
       try{ stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}}); }
       catch(e){ throw new Error(e&&e.name==='NotAllowedError'?'אין הרשאה למיקרופון — אשר אותה בהגדרות הדפדפן':'המיקרופון לא זמין'); }
-      if(over||closing){ mic(); finish(); return; }
+      if(over){ mic(); return; }
       const c=VX.ctx; if(c.state!=='running') await c.resume();
       if(!c._vx){ const u=URL.createObjectURL(new Blob([VX_WORKLET],{type:'text/javascript'})); await c.audioWorklet.addModule(u); URL.revokeObjectURL(u); c._vx=true; }
-      if(over||closing){ mic(); finish(); return; }
+      if(over){ mic(); return; }
+      if(!stream) return;                                        // עצרו עוד לפני שהמיקרופון נפתח
       src=c.createMediaStreamSource(stream); node=new AudioWorkletNode(c,'vx-pcm'); mute=c.createGain(); mute.gain.value=0;
-      node.port.onmessage=e=>{ if(over||tail) return; if(ws&&ws.readyState===1&&ws._ok) ws.send(e.data); else if(queue.length<300) queue.push(e.data); };
-      src.connect(node); node.connect(mute); mute.connect(c.destination);
+      node.port.onmessage=e=>hear(e.data); src.connect(node); node.connect(mute); mute.connect(c.destination);
       t0=last=Date.now(); if(opts.onStart) opts.onStart();
-      const s=await sess; if(over) return;
-      ws=new WebSocket(s.url,['soniox-api-key',s.key]);
-      ws.onopen=()=>{ ws.send(JSON.stringify(s.config)); queue.forEach(b=>ws.send(b)); queue=[]; ws._ok=true; if(tail) ws.send(''); };
-      ws.onmessage=e=>{ let d; try{ d=JSON.parse(e.data); }catch(_){ return; }
-        if(d.error_code||d.error_type){ finish(new Error('התמלול נקטע — נסה שוב')); return; }
-        const before=text(); let ended=false; tmp='';
-        for(const t of d.tokens||[]){ if(t.text==='<end>'||t.text==='<fin>'){ ended=true; continue; } if(t.is_final) fin+=t.text; else tmp+=t.text; }
-        const now=text(); if(now!==before){ last=Date.now(); if(opts.onText&&!over) opts.onText(now); }
-        if(d.finished){ finish(); return; }
-        if(ended&&opts.quick&&now) stop(); };
-      ws.onerror=()=>finish(new Error('אין חיבור לשירות התמלול'));
-      ws.onclose=()=>finish(closing?null:new Error('החיבור לתמלול נסגר'));
-      timer=setInterval(()=>{ const n=Date.now(); if(closing) return;
-        if(text()? (opts.silence&&n-last>opts.silence) : (opts.noSpeech&&n-t0>opts.noSpeech)) stop();
-        else if(n-t0>(s.max_sec-6)*1000){ if(opts.onLimit) opts.onLimit(); stop(); } },200);
+      timer=setInterval(()=>{ const n=Date.now();
+        if(spoke?(opts.silence&&n-last>opts.silence):(opts.noSpeech&&n-t0>opts.noSpeech)) stop();
+        else if(n-t0>(opts.max||120000)){ if(opts.onLimit) opts.onLimit(); stop(); } },100);
     }catch(e){ finish(new Error(vxErr(e,'ההקלטה נכשלה'))); }
   })();
-  return {stop, cancel, done};
+  const rec={stop, cancel, done}; return rec;
 }
 
 /* ── בועה: הקראת טקסט / תמלול הודעה קולית ── */
@@ -158,8 +192,8 @@ async function vxTranscribe(b){
 /* ── הכתבה לתיבת התשובה ── */
 function vxMicHTML(){
   if(!VX.ready) return '';
-  const on=!!VX.rec;
-  return `<button class="btn-ghost wa-ico vx-mic ${on?'on':''}" id="vxMic" onclick="vxMic()" title="${on?'סיום הכתבה':'הכתבה בקול'}" aria-label="${on?'סיום הכתבה':'הכתבה בקול'}">${icoI(on?'stop':'mic',18)}</button>`;
+  const on=!!VX.rec, busy=on&&VX.busy, t=busy?'מתמלל…':on?'סיום הכתבה':'הכתבה בקול';
+  return `<button class="btn-ghost wa-ico vx-mic ${busy?'busy':on?'on':''}" id="vxMic" onclick="vxMic()" title="${t}" aria-label="${t}">${busy?'':icoI(on?'stop':'mic',18)}</button>`;
 }
 function vxMicPaint(){ const b=document.getElementById('vxMic'); if(b) b.outerHTML=vxMicHTML(); }
 function vxMicStop(){ return VX.rec?VX.rec.stop().catch(()=>''):Promise.resolve(''); }
@@ -169,14 +203,15 @@ async function vxMic(){
   if(VX.rec){ vxMicStop(); return; }
   const ta=document.getElementById('waText'); if(!ta) return;
   vxUnlock(); vxStopSay(); if(VX.playId!=null){ const w=VX.playId; VX.playId=null; vxPaint(w); }
-  const phone=S.waPhone, base=ta.value.trimEnd(); let shown=ta.value;
-  const put=t=>{ const el=document.getElementById('waText'); if(!el||!t) return;
-    if(S.waPhone!==phone||el.value!==shown){ if(VX.rec) VX.rec.cancel(); return; }   // עברו שיחה או התחילו להקליד — לא דורסים
-    el.value=(base?base+' ':'')+t; el.style.height='auto'; el.style.height=Math.min(130,el.scrollHeight)+'px'; el.scrollTop=el.scrollHeight; shown=el.value; };
-  const rec=VX.rec=vxListen({onText:put, noSpeech:15000, silence:30000, onStart:()=>vxBeep(880,120),
-    onLimit:()=>toast('הגעת ל-3 דקות — לחץ שוב כדי להמשיך',true,3000)});
+  const phone=S.waPhone; VX.busy=false;
+  const rec=VX.rec=vxListen({noSpeech:15000, silence:10000, onStart:()=>vxBeep(880,120), onBusy:()=>{ VX.busy=true; vxMicPaint(); },
+    onLimit:()=>toast('הגעת ל-2 דקות — לחץ שוב כדי להמשיך',true,3000)});
   vxMicPaint();
-  try{ put(await rec.done); }catch(e){ toast(vxErr(e,'הפעולה נכשלה — נסה שוב'),false,3500); }
+  try{
+    const t=await rec.done, el=document.getElementById('waText');
+    if(t&&el&&S.waPhone===phone){ el.value=(el.value.trimEnd()+' '+t).trim(); el.style.height='auto'; el.style.height=Math.min(130,el.scrollHeight)+'px'; el.scrollTop=el.scrollHeight; }
+    else if(!t&&VX.rec===rec&&!rec.cancelled) toast('לא נשמע דיבור — נסה שוב',false,2500);
+  }catch(e){ toast(vxErr(e,'ההקלטה נכשלה'),false,3500); }
   if(VX.rec===rec) VX.rec=null;
   vxMicPaint();
 }
@@ -217,15 +252,16 @@ function vxAgo(ts){
   const h=Math.round(m/60); return h===1?'לפני שעה':h===2?'לפני שעתיים':`לפני ${h} שעות`;
 }
 function vxDriveOpen(){
+  api(VX_BASE+'warm',{method:'POST'},15000).catch(()=>{});   // המודל עולה לזיכרון עוד לפני התשובה הראשונה
   vxDriveClose();
   const el=document.createElement('div'); el.id='vxDrive'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','מצב נהיגה');
   document.body.appendChild(el); document.body.style.overflow='hidden';
-  const vs=(VX.voices.length?VX.voices:[{id:VX.def}]), cur=vxPref('voice',VX.def), sp=vxPref('speed','1');
+  const vs=vxVoices('he'), cur=vxPref('voice',''), sp=vxPref('speed','1');
   el.innerHTML=`<div class="vxd-top"><b>${icoI('car',22)} מצב נהיגה</b><button class="vxd-x" onclick="vxDriveClose()" aria-label="סגירה">✕</button></div>
     <div class="vxd-intro">
       <p>המערכת מקריאה כל הודעה שמחכה לתשובה. אתה עונה בקול, שומע את התשובה, ורק אחרי שתגיד <b>"שלח"</b> היא נשלחת.</p>
       <p class="vxd-cmds">אפשר לומר בכל שלב: <b>דלג</b> · <b>שוב</b> · <b>עצור</b><br>אחרי שהתשובה הוקראה: <b>שלח</b> · <b>מחדש</b> · <b>תוסיף</b></p>
-      <div class="vxd-set"><label>קול<select onchange="vxSetPref('voice',this.value)">${vs.map(v=>`<option value="${escW(v.id)}" ${v.id===cur?'selected':''}>${escW(v.id)}${v.gender?(v.gender==='female'?' (אישה)':v.gender==='male'?' (גבר)':''):''}</option>`).join('')}</select></label>
+      <div class="vxd-set">${vs.length>1?`<label>קול<select onchange="vxSetPref('voice',this.value)">${vs.map(v=>`<option value="${escW(v.voiceURI)}" ${v.voiceURI===cur?'selected':''}>${escW(v.name)}</option>`).join('')}</select></label>`:''}
         <label>מהירות<select onchange="vxSetPref('speed',this.value)">${[['0.85','איטי'],['1','רגיל'],['1.15','מהיר'],['1.3','מהיר מאוד']].map(x=>`<option value="${x[0]}" ${x[0]===sp?'selected':''}>${x[1]}</option>`).join('')}</select></label>
         <button class="vxd-try" onclick="vxTry(this)">${icoI('volume',18)} דוגמה</button></div>
       <p class="vxd-note">להתחיל לפני הנסיעה, כשהטלפון במתקן. המסך צריך להישאר פתוח על המערכת.</p>
@@ -250,28 +286,27 @@ function vxWait(ms){ return new Promise(r=>{ const t=ms?setTimeout(()=>{ VXD.wak
 async function vxdSay(t){ if(!VXD.act) await vxSay(t); }
 async function vxdHear(opts){
   if(VXD.act) return '';
-  const ear=VXD.ear=vxListen({...opts,onStart:()=>{ vxBeep(880,140); VXD.live=true; vxDraw(); },onText:t=>{ VXD.hearing=t; vxDraw(); }});
-  VXD.live=false; VXD.hearing=''; vxDraw();
-  try{ return await ear.done; } finally{ VXD.ear=null; VXD.live=false; VXD.hearing=''; }
+  const ear=VXD.ear=vxListen({...opts,max:60000,onStart:()=>{ vxBeep(880,140); VXD.live=true; vxDraw(); },onBusy:()=>{ vxBeep(660,90); VXD.live=false; VXD.busy=true; vxDraw(); }});
+  VXD.live=VXD.busy=false; vxDraw();
+  try{ return await ear.done; } finally{ VXD.ear=null; VXD.live=VXD.busy=false; }
 }
 function vxDraw(){
   const el=document.getElementById('vxDrive'); if(!el||!VXD.on) return;
   const c=VXD.conv, p=VXD.phase, btn=(a,t,cls)=>`<button class="${cls||''}" onclick="vxAct('${a}')">${t}</button>`;
-  const status={load:'טוען…',read:'מקריא',ask:VXD.live?'מקשיב — דבר עכשיו':'פותח מיקרופון…',confirm:'כך זה יישלח',
-    answer:VXD.live?'לשלוח? מקשיב…':'פותח מיקרופון…',sending:'שולח…',idle:'מחכה להודעות חדשות',paused:'מושהה'}[p]||'';
+  const status={load:'טוען…',read:'מקריא',ask:VXD.busy?'מתמלל…':VXD.live?'מקשיב — דבר עכשיו':'פותח מיקרופון…',confirm:'כך זה יישלח',
+    answer:VXD.busy?'רגע…':VXD.live?'לשלוח? מקשיב…':'פותח מיקרופון…',sending:'שולח…',idle:'מחכה להודעות חדשות',paused:'מושהה'}[p]||'';
   let bt='';
   if(p==='confirm'||p==='answer') bt=btn('send','שלח','big ok')+btn('redo','מחדש')+btn('add','תוסיף')+btn('skip','דלג');
   else if(p==='ask') bt=`<button class="big rec" onclick="VXD.ear&&VXD.ear.stop()">${icoI('stop',26)} סיימתי</button>`+btn('again','שוב')+btn('skip','דלג');
   else if(p==='read') bt=btn('answer',icoI('mic',26)+' לענות','big')+btn('again','שוב')+btn('skip','דלג');
   else if(p==='paused') bt=btn('resume',icoI('mic',26)+' להמשיך','big')+(c?btn('again','שוב')+btn('skip','דלג'):'');
-  const said=p==='ask'||p==='answer'?VXD.hearing:'';
-  // הכפתורים נבנים מחדש רק כשהם באמת משתנים — אחרת לחיצה שנופלת על ציור מחדש (כל מילה שמתומללת) הולכת לאיבוד
+  // הכפתורים נבנים מחדש רק כשהם באמת משתנים — אחרת לחיצה שנופלת על ציור מחדש (מעבר בין שלבים) הולכת לאיבוד
   if(!el._run){ el._run=1; el.innerHTML=`<div class="vxd-top"><b></b><button class="vxd-x" onclick="vxDriveClose()" aria-label="סיום">סיום</button></div><div class="vxd-mid"></div><div class="vxd-bt"></div>`; }
   el.querySelector('.vxd-top b').innerHTML=`${icoI('car',22)} ${vxWaiting().length} ממתינות`;
   if(el._bt!==bt){ el._bt=bt; el.querySelector('.vxd-bt').innerHTML=bt; }
   el.querySelector('.vxd-mid').innerHTML=`<div class="vxd-st ${VXD.live?'live':''}">${status}</div>
       ${c?`<div class="vxd-nm">${escW(c.name||('+'+c.phone))}</div><div class="vxd-msg">${escW(VXD.shown||'')}</div>`:''}
-      ${VXD.reply||(said&&p==='ask')?`<div class="vxd-rep"><small>התשובה שלך</small>${escW([VXD.reply,p==='ask'?said:''].filter(Boolean).join(' '))}</div>`:''}
+      ${VXD.reply?`<div class="vxd-rep"><small>התשובה שלך</small>${escW(VXD.reply)}</div>`:''}
       ${VXD.err?`<div class="vxd-err">${escW(VXD.err)}</div>`:''}`;
 }
 function vxPhase(p){ VXD.phase=p; vxDraw(); }
@@ -348,14 +383,14 @@ async function vxConv(c,run){
       if(!VXD.act){ await vxdSay('מה לענות?'); if(!VXD.act) step='ask'; }
     }
     else if(step==='ask'){
-      vxPhase('ask'); const t=await vxdHear({silence:2600,noSpeech:9000}); if(VXD.act) continue;
+      vxPhase('ask'); const t=await vxdHear({silence:2000,noSpeech:9000}); if(VXD.act) continue;
       if(!t){ if(++misses>1){ misses=0; await vxPause(); } else await vxdSay('לא שמעתי. מה לענות?'); continue; }
       misses=0; const k=vxCmd(t,['skip','again','stop']); if(k){ VXD.act=k; continue; }
       VXD.reply=add&&VXD.reply?VXD.reply+' '+t:t; add=false; step='confirm';
     }
     else if(step==='confirm'){
       vxPhase('confirm'); await vxdSay(VXD.reply+'\nלשלוח?'); if(VXD.act) continue;
-      vxPhase('answer'); const t=await vxdHear({quick:true,silence:1300,noSpeech:8000}); if(VXD.act) continue;
+      vxPhase('answer'); const t=await vxdHear({silence:900,noSpeech:8000}); if(VXD.act) continue;
       const k=vxCmd(t); if(k){ misses=0; VXD.act=k; continue; }
       if(++misses>2){ misses=0; await vxPause(); } else await vxdSay('לא הבנתי. אפשר לומר: שלח, מחדש, תוסיף, או דלג.');
     }

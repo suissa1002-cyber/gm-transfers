@@ -1,97 +1,80 @@
 # -*- coding: utf-8 -*-
-"""בדיקות קול — בלי רשת: python3 tests/test_voice.py"""
+"""בדיקות קול — בלי רשת: python3 tests/test_voice.py  (תור התמלול + ניקוי הטקסט להקראה ב-voice.js)"""
+import json
 import os
+import subprocess
 import sys
+import threading
+import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, ROOT)
 import voice as v
-
-os.environ["SONIOX_API_KEY"] = "test-key"
-
-CASES = [
-    ("המחיר 3,699.00 ₪", "המחיר 3699 שקלים."),
-    ("עולה ₪3699.90 בלבד", "עולה 3699 שקלים ו-90 אגורות בלבד."),
-    ('רק 50 ש"ח?', "רק 50 שקלים?"),
-    ("https://payments.payplus.co.il/7be0?utm_source=GreenOS&x=1", "קישור לתשלום."),
-    ("הנה https://greenmobile.co.il/product/x/ תודה", "הנה קישור תודה."),
-    ("היי נדב,\nיש nfc\nיש לבן", "היי נדב, יש nfc. יש לבן."),
-    ("עדכון בנוגע להזמנה מס' 56379\n\nתודה, גרין מובייל.\n[בדיקת סטטוס הזמנה · תפריט · נציג]",
-     "עדכון בנוגע להזמנה מספר 56379. תודה, גרין מובייל."),
-    ("מעולה 👍🏼🙏", "מעולה."), ("👍", ""), ("[audio]", ""), ("", ""),
-    ("*חשוב*: מסך 6.7 אינץ'", "חשוב: מסך 6.7 אינץ'."),
-    ("0525976656", "0525976656."), ("‫שלום‬", "שלום."),
-]
-for src, want in CASES:
-    got = v.speakable(src)
-    assert got == want, (src, got, want)
-assert len(v.speakable("מילה " * 2000)) < v.MAX_SPEAK + 60
-assert [v.lang_of(x) for x in ("יש Samsung Galaxy S26 Ultra", "Здравствуйте", "مرحبا", "ok thanks", "123")] == \
-    ["he", "ru", "ar", "en", "he"]
-
-
-class R:
-    def __init__(s, js=None, code=200, content=b""):
-        s._j, s.status_code, s.content = js or {}, code, content
-
-    def json(s):
-        return s._j
-
-
-calls = []
-
-
-def fake(plan):
-    calls.clear()
-
-    def req(method, url, **k):
-        assert k["headers"]["Authorization"] == "Bearer test-key" and k["timeout"]
-        p = url.replace(v.API, "")
-        calls.append((method, p, k))
-        r = plan[(method, p)]
-        r = r.pop(0) if isinstance(r, list) else r
-        if isinstance(r, Exception):
-            raise r
-        return r
-    v.requests.request = req
-
-
-v.time.sleep = lambda s: None
-base = {("POST", "/v1/files"): R({"id": "F"}, 201), ("POST", "/v1/transcriptions"): R({"id": "T"}, 201),
-        ("GET", "/v1/transcriptions/T"): [R({"status": "queued"}), R({"status": "completed"})],
-        ("GET", "/v1/transcriptions/T/transcript"): R({"text": " יש לכם במלאי? "}),
-        ("DELETE", "/v1/transcriptions/T"): R(), ("DELETE", "/v1/files/F"): R()}
-dels = lambda: [p for m, p, _ in calls if m == "DELETE"]
-fake(base)
-assert v.transcribe(b"x", "audio/ogg; codecs=opus") == "יש לכם במלאי?"
-assert dels() == ["/v1/transcriptions/T", "/v1/files/F"] and calls[0][2]["files"]["file"][0] == "voice.ogg"
 
 
 def fails(fn, part):
     try:
         fn()
     except v.VoiceError as e:
-        assert part in str(e) and "test-key" not in str(e), str(e)
+        assert part in str(e), str(e)
         return
-    raise AssertionError("expected VoiceError: " + part)
+    raise AssertionError("expected: " + part)
 
 
-# ההקלטה נמחקת אצל הספק גם כשהתמלול נכשל או נתקע
-fake({**base, ("GET", "/v1/transcriptions/T"): R({"status": "error", "error_type": "bad_audio"})})
-fails(lambda: v.transcribe(b"x"), "bad_audio"); assert len(dels()) == 2
-fake({**base, ("GET", "/v1/transcriptions/T"): R({"status": "processing"})})
-fails(lambda: v.transcribe(b"x", max_wait=0), "יותר מדי זמן"); assert len(dels()) == 2
-fake({**base, ("POST", "/v1/transcriptions"): R({"error_type": "x"}, 402)})
-fails(lambda: v.transcribe(b"x"), "היתרה"); assert dels() == ["/v1/files/F"]
+# ── תור ──
 fails(lambda: v.transcribe(b""), "ריקה")
+fails(lambda: v.transcribe(b"x"), "ה-Mac")                 # אף פעם לא התחבר → תשובה מיידית, לא המתנה
+assert v.agent_next(0) is None and v.online()
 
-fake({("POST", "/tts"): R(content=b"mp3")})
-assert v.speak("שלום 👋", "Maya", 9) == b"mp3" == v.speak("שלום", "Maya", 1.3) and len(calls) == 1   # מטמון
-assert calls[0][2]["json"]["speed"] == 1.3 and calls[0][2]["json"]["language"] == "he"
-assert v.speak("👍") == b"" and len(calls) == 1
-fake({("POST", "/tts"): v.requests.ConnectionError("secret url")})
-fails(lambda: v.speak("אחר"), "לא זמין")
 
-fake({("POST", "/v1/auth/temporary-api-key"): R({"api_key": "tmp"}, 201)})
-s = v.live_session()
-assert s["key"] == "tmp" and "test-key" not in str(s) and calls[0][2]["json"]["single_use"] is True
+def agent(n, fn):
+    def run():
+        for _ in range(n):
+            j = v.agent_next(5)
+            if j:
+                fn(*j)
+    t = threading.Thread(target=run)
+    t.start()
+    return t
+
+
+t = agent(3, lambda i, d: v.agent_done(i, " טקסט " + d.decode()))
+out = {}
+ts = [threading.Thread(target=lambda k=k: out.update({k: v.transcribe(k.encode())})) for k in "abc"]
+[x.start() for x in ts]; [x.join() for x in ts]; t.join()
+assert out == {k: "טקסט " + k for k in "abc"}, out          # כל אחד מקבל את התשובה שלו
+t = agent(1, lambda i, d: v.agent_done(i, error="התמלול נכשל")); fails(lambda: v.transcribe(b"x"), "נכשל"); t.join()
+fails(lambda: v.transcribe(b"x", 0.1), "יותר מדי זמן")
+assert not v._Q and not v._J                                # פג הזמן → לא נשאר בתור
+v.agent_done("no-such-job", "x")
+v.warm(); assert v.agent_next(0) == ("warm", b"") and v.agent_next(0) is None
+v._S["seen"] = time.time() - 100; assert not v.online()
+
+# ── הקראה: הפונקציות הטהורות מתוך voice.js ──
+src = open(os.path.join(ROOT, "static", "voice.js"), encoding="utf-8").read()
+cut = lambda a, b: src[src.index(a):src.index(b, src.index(a))]
+js = (cut("function vxSpeakable", "function vxVoices") + cut("function vxChunks", "function vxUtter")
+      + cut("const VX_CMD=", "function vxAgo"))
+CASES = [
+    ("המחיר 3,699.00 ₪", "המחיר 3699 שקלים."), ("עולה ₪3699.90 בלבד", "עולה 3699 שקלים ו-90 אגורות בלבד."),
+    ('רק 50 ש"ח?', "רק 50 שקלים?"), ("https://payments.payplus.co.il/7be0?utm_source=GreenOS&x=1", "קישור לתשלום."),
+    ("הנה https://greenmobile.co.il/product/x/ תודה", "הנה קישור תודה."),
+    ("היי נדב,\nיש nfc\nיש לבן", "היי נדב, יש nfc. יש לבן."),
+    ("עדכון בנוגע להזמנה מס' 56379\n\nתודה, גרין מובייל.\n[בדיקת סטטוס הזמנה · תפריט · נציג]",
+     "עדכון בנוגע להזמנה מספר 56379. תודה, גרין מובייל."),
+    ("מעולה 👍🏼🙏", "מעולה."), ("👍", ""), ("[audio]", ""), ("", ""), ("*חשוב*: מסך 6.7 אינץ'", "חשוב: מסך 6.7 אינץ'."),
+    ("0525976656", "0525976656."), ("‫שלום‬", "שלום."), ("יש 5 שחורים", "יש 5 שחורים."),
+]
+CMDS = [("שלח.", "send"), ("כן, תשלח.", "send"), ("כן.", ""), ("כן, תשלח לי כתובת", ""), ("דלג", "skip"),
+        ("אל תשלח", "redo"), ("תוסיף", "add"), ("שוב!", "again"), ("עצור", "stop")]
+LONG = "משפט ראשון עם מחיר 6.7 בפנים. " * 30 + "מילה " * 80
+js += f"""
+const C={json.dumps(CASES)},K={json.dumps(CMDS)},L={json.dumps(LONG)};
+for(const [a,b] of C) if(vxSpeakable(a)!==b) throw new Error(JSON.stringify([a,vxSpeakable(a),b]));
+for(const [a,b] of K) if(vxCmd(a)!==b) throw new Error(JSON.stringify([a,vxCmd(a),b]));
+const c=vxChunks(L), f=x=>x.replace(/\\s+/g,''); if(c.some(x=>x.length>181)||f(c.join(''))!==f(L)) throw new Error('chunks');
+if(['יש Samsung Galaxy S26','Здравствуйте','مرحبا','ok thanks','123'].map(vxLang).join()!=='he,ru,ar,en,he') throw new Error('lang');
+if(vxSpeakable('מילה '.repeat(2000)).length>1560) throw new Error('long');"""
+r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+assert r.returncode == 0, r.stderr[:600]
 print("voice: all pass")

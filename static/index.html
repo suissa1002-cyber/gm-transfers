@@ -1583,6 +1583,8 @@
   .vx-tr{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:13.5px}
   .vx-mic{width:42px;height:42px;flex:none;border-radius:50%!important}
   .vx-mic.on{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important;animation:vxp 1.4s infinite}
+  .vx-mic.busy::after{content:'';width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--green);animation:vxs .8s linear infinite}
+  @keyframes vxs{to{transform:rotate(360deg)}}
   @keyframes vxp{50%{box-shadow:0 0 0 7px rgba(220,38,38,.22)}}
   .vx-strip{display:flex;align-items:center;gap:9px;width:100%;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:rgba(31,191,107,.10);color:var(--txt);font:inherit;font-size:14px;cursor:pointer;text-align:start}
   .vx-strip .ic-i{color:var(--green)} .vx-strip span:last-child{margin-inline-start:auto;color:var(--muted);font-size:12.5px}
@@ -15830,6 +15832,6 @@ async function bootApp(){
   }
 })();
 </script>
-<script src="/static/voice.js?v=1"></script>
+<script src="/static/voice.js?v=2"></script>
 </body>
 </html>
