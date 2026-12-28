@@ -10570,10 +10570,16 @@ def wa_voice_speak(body: WaSpeak, x_admin_key: Optional[str] = Header(None)):
 
 
 @app.post("/api/admin/wa/voice/dictate")
-def wa_voice_dictate(audio: bytes = Body(..., media_type="application/octet-stream"),
+def wa_voice_dictate(audio: bytes = Body(..., media_type="application/octet-stream"), live: int = 0,
                      x_admin_key: Optional[str] = Header(None)):
-    """הכתבה: PCM 16kHz מהדפדפן → טקסט. ההקלטה לא נשמרת."""
+    """הכתבה: PCM 16kHz מהדפדפן → טקסט. ההקלטה לא נשמרת. live=1: טקסט ביניים בזמן הדיבור."""
     _require_admin(x_admin_key)
+    if live:
+        import voice
+        try:
+            return {"text": voice.live(audio)}
+        except voice.VoiceError as e:
+            raise HTTPException(503, str(e))
     return {"text": _voice_run(b"PCM1" + audio)}
 
 

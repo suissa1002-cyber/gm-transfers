@@ -50,6 +50,18 @@ v.stt.done("no-such-job", "x")
 v.stt.warm(); assert v.stt.next(0) == ("warm", b"") and v.stt.next(0) is None
 v.stt.seen = time.time() - 100; assert not v.stt.online()
 
+# טקסט ביניים: מסומן PCML, וסופי תמיד לפניו בתור
+v.stt.next(0); R = {}
+ts = []
+for k, f in (("live", lambda: v.live(b"a")), ("live2", lambda: v.live(b"b")), ("final", lambda: v.transcribe(b"PCM1c"))):
+    ts.append(threading.Thread(target=lambda k=k, f=f: R.update({k: f()}))); ts[-1].start(); time.sleep(.05)
+got = []
+for _ in range(3):
+    j = v.stt.next(1); got.append(j[1]); v.stt.done(j[0], j[1].decode())
+[t.join() for t in ts]
+assert got == [b"PCM1c", b"PCMLa", b"PCMLb"] and R["live"] == "PCMLa", got
+fails(lambda: v.live(b"x" * 32000 * 29), "קטע")
+
 # הקראה: תור נפרד, ומשפט שחוזר לא מיוצר שוב
 fails(lambda: v.speak("שלום"), "הקול הטבעי")
 v.tts.next(0); n = []

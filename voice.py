@@ -51,14 +51,16 @@ class Queue:
             self.want_warm = True
             self.c.notify_all()
 
-    def run(self, data: bytes, max_wait: float):
+    def run(self, data: bytes, max_wait: float, low: bool = False):
         if not self.online():
             raise VoiceError(self.off)
         jid = uuid.uuid4().hex
-        j = {"data": data, "out": None, "error": "", "done": False, "taken": False}
+        j = {"data": data, "out": None, "error": "", "done": False, "taken": False, "low": low}
         with self.c:
             self.j[jid] = j
-            self.q.append(jid)
+            # טקסט ביניים (low) לא מעכב אף פעם תמלול סופי שמישהו מחכה לו
+            i = next((i for i, k in enumerate(self.q) if self.j[k]["low"]), len(self.q))
+            self.q.insert(len(self.q) if low else i, jid)
             self.c.notify_all()
             ok = self.c.wait_for(lambda: j["done"], max_wait)
             self.j.pop(jid, None)
@@ -99,6 +101,13 @@ class Queue:
 stt = Queue("התמלול לא זמין: מחשב התמלול לא מחובר כרגע")
 tts = Queue("הקול הטבעי לא זמין כרגע")
 QUEUES = {"stt": stt, "tts": tts}
+
+
+def live(pcm: bytes) -> str:
+    """טקסט ביניים בזמן שעוד מדברים. לא הספיק → הדפדפן פשוט ישלח קטע חדש יותר."""
+    if not pcm or len(pcm) > 32000 * 28:
+        raise VoiceError("קטע לא תקין")
+    return (stt.run(b"PCML" + pcm, 6, low=True) or "").strip()
 
 
 def transcribe(data: bytes, max_wait: float = 60) -> str:

@@ -10148,7 +10148,7 @@ function kbWrongLayout(text){
 }
 async function sendWaMsg(){
   if(window.VX_busy) return;
-  if(vx('vxRecording')){ window.VX_busy=true; try{ await vxMicStop(); }finally{ window.VX_busy=false; } }   // שליחה באמצע הכתבה: מחכים למילה האחרונה
+  if(vx('vxRecording')){ window.VX_busy=true; let ok; try{ ok=await vxMicStop(); }finally{ window.VX_busy=false; } if(!ok) return; }   // שליחה באמצע הכתבה: מחכים למילה האחרונה
   const ta=document.getElementById('waText'); if(!ta) return;
   if(S.waPending){ const p=S.waPending; return waSendBlob(p.blob, p.name); }  // תמונה מצורפת → נשלחת עם הטקסט ככיתוב
   let text=(ta.value||'').trim(); if(!text) return;
@@ -15832,6 +15832,6 @@ async function bootApp(){
   }
 })();
 </script>
-<script src="/static/voice.js?v=3"></script>
+<script src="/static/voice.js?v=4"></script>
 </body>
 </html>
