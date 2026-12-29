@@ -13084,12 +13084,14 @@ function wcoShipMethod(oid){
     {k:'pickup',  l:'🏬 איסוף עצמי (סניף)'},
     {k:'tlv',     l:'📍 נקודת מסירה ת״א'},
   ];
+  const D=S._wcoD&&String(S._wcoD.id)===String(oid)?S._wcoD:{}, cur=(D.shipping_lines||[]).map(x=>x.method_title||x.title||x).filter(x=>typeof x==='string').join(', '), nm=[(D.billing||{}).first_name,(D.billing||{}).last_name].filter(Boolean).join(' ');
   const old=document.getElementById('shipMethodOv'); if(old) old.remove();
   const ov=document.createElement('div'); ov.id='shipMethodOv';
   ov.style.cssText='position:fixed;inset:0;z-index:100050;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center';
   ov.onclick=(e)=>{ if(e.target===ov) ov.remove(); };
   ov.innerHTML=`<div style="background:var(--card,#fff);color:var(--txt,#1a2230);border-radius:16px;padding:20px;width:min(360px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.4)">
-    <div style="font-weight:800;font-size:16px;margin-bottom:4px">🔀 שנה אופן משלוח</div>
+    <div style="font-weight:800;font-size:16px;margin-bottom:4px">🔀 שנה אופן משלוח · הזמנה ${oid}</div>
+    ${cur?`<div style="font-size:12.5px;margin-bottom:6px">${escW(nm?nm+' · ':'')}כרגע: <b>${escW(cur)}</b></div>`:''}
     <div class="muted" style="font-size:12px;margin-bottom:13px">משנה רק את אופן המשלוח — בלי לגעת בסטטוס ובלי להעיר את השידור. תווית Cargo דרך הכפתור הנפרד.</div>
     <div style="display:flex;flex-direction:column;gap:7px">
       ${modes.map(m=>`<button class="btn-ghost" style="text-align:right;padding:11px 14px" onclick="wcoShipMethodPick(${oid},'${m.k}')">${m.l}</button>`).join('')}
@@ -13107,17 +13109,20 @@ async function wcoShipMethodPick(oid,mode){
     if(!branch){ toast('מספר סניף לא תקין',false); return; }
   }
   const ov=document.getElementById('shipMethodOv'); if(ov) ov.remove();
+  const put=c=>api('/api/admin/orders/'+oid+'/shipping-method',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode:mode,branch:branch,confirm:c})},45000);
   showLoading('משנה אופן משלוח…');
   try{
-    const r=await api('/api/admin/orders/'+oid+'/shipping-method',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({mode:mode,branch:branch})},45000);
+    let r; try{ r=await put(false); }
+    catch(e){                                    // 409 = הזמנה ששולמה והסכום ישתנה → מאשרים לפני, לא אחרי
+      if(e.status!==409) throw e;
+      hideLoading(); if(!confirm('⚠️ '+e.detail+'\n\nלשנות בכל זאת?')){ toast('לא שונה כלום',true); return; }
+      showLoading('משנה אופן משלוח…'); r=await put(true);
+    }
     hideLoading();
     toast('אופן המשלוח שונה ✓',true);
-    if(r.old_total&&r.new_total&&String(r.old_total)!==String(r.new_total)){
-      alert('⚠️ סכום ההזמנה השתנה: '+r.old_total+' → '+r.new_total+' ₪.\nההזמנה כבר שולמה — אם נוצר הפרש, יש לגבות אותו ידנית (המערכת לא מחייבת אוטומטית).');
-    }
     loadWcOrders(); openWcOrder(oid);
-  }catch(e){ hideLoading(); toast('שינוי אופן המשלוח נכשל',false); }
+  }catch(e){ hideLoading(); toast((e&&e.detail)||'שינוי אופן המשלוח נכשל',false); }
 }
 // ── 🔀 החלפת מוצר בתוך הזמנה + 💳 קישורי תשלום נוספים (אסי, 10/11/2026) ──
 // החלפה לפי מק״ט/שם (עם בחירת סידורי) או ישירות לפי סידורי; שידור מחדש של הפריט

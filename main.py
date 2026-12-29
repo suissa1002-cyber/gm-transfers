@@ -20271,10 +20271,39 @@ _SHIP_MODES = {
 }
 
 
+def _ship_change_warning(od: dict, title: str, cost) -> str:
+    """'' = אין מה לשאול. אחרת הטקסט לאישור: הזמנה ששולמה והסכום שלה ישתנה."""
+    try:
+        diff = round(float(cost or 0) - float(od.get("shipping_total") or 0) - float(od.get("shipping_tax") or 0), 2)
+        total = float(od.get("total") or 0)
+    except (TypeError, ValueError):
+        return ""
+    if not od.get("date_paid") or not diff:
+        return ""
+    b = od.get("billing") or {}
+    who = f"{b.get('first_name') or ''} {b.get('last_name') or ''}".strip()
+    old = ((od.get("shipping_lines") or [{}])[0].get("method_title") or "ללא משלוח")
+    tail = (f"הלקוח לא יחויב ב-{diff:,.0f} ₪ הנוספים, צריך לגבות אותם בנפרד." if diff > 0
+            else f"הלקוח לא יזוכה אוטומטית ב-{-diff:,.0f} ₪.")
+    return (f"הזמנה {od.get('number') or od.get('id')}{' של ' + who if who else ''} כבר שולמה.\n\n"
+            f"מ: {old}\nל: {title}\n\nהסכום ישתנה מ-{total:,.0f} ₪ ל-{total + diff:,.0f} ₪. {tail}")
+
+
+def _ship_change_note(old_title, title, old_total, new_total, by) -> str:
+    money = f" | סכום: {old_total} הפך ל-{new_total}" if new_total and str(old_total) != str(new_total) else ""
+    return f"אופן משלוח שונה מ: {old_title or 'ללא'} | ל: {title}{money} | ע״י {by} (דרך GreenOS)"
+
+
+def _ship_actor() -> str:
+    a = _perms.ACTOR.get(None) or {}
+    return (_current_user() or {}).get("name") or a.get("name") or "לא ידוע"
+
+
 class ShippingMethodIn(BaseModel):
     mode: str
     branch: str = ""
     total: Optional[str] = None   # עלות משלוח; None=ברירת מחדל לפי המצב
+    confirm: bool = False         # אושר במסך שהסכום של הזמנה ששולמה ישתנה
 
 
 @app.post("/api/admin/orders/{oid}/shipping-method")
@@ -20292,12 +20321,16 @@ def admin_order_shipping_method(oid: int, body: ShippingMethodIn,
     import requests as _rq
     base, k, s = _wc_creds()
     cur = _rq.get(f"{base}/wp-json/wc/v3/orders/{oid}",
-                  params={"_fields": "id,number,status,total,shipping_lines"},
+                  params={"_fields": "id,number,status,total,shipping_lines,shipping_total,shipping_tax,date_paid,billing"},
                   auth=(k, s), timeout=25)
     if not cur.ok:
         raise HTTPException(502, "ההזמנה לא נמצאה")
     od = cur.json()
     old_lines = od.get("shipping_lines") or []
+    # 56364 (28/12/2026): הזמנה ששולמה הפכה בטעות לאקספרס, +89 ₪ שאף אחד לא שילם → שואלים *לפני* השינוי
+    msg = _ship_change_warning(od, title, cost)
+    if msg and not body.confirm:
+        raise HTTPException(409, msg)
     old_title = (old_lines[0].get("method_title") if old_lines else "") or ""
     old_total = od.get("total") or ""
     sl = {"method_id": method_id, "method_title": title, "total": str(cost)}
@@ -20323,7 +20356,7 @@ def admin_order_shipping_method(oid: int, body: ShippingMethodIn,
             pass
     try:                                          # הערה פנימית בהזמנה
         _rq.post(f"{base}/wp-json/wc/v3/orders/{oid}/notes",
-                 json={"note": f"אופן משלוח שונה ל: {title} (דרך GreenOS)",
+                 json={"note": _ship_change_note(old_title, title, old_total, nj.get("total"), _ship_actor()),
                        "customer_note": False}, auth=(k, s), timeout=20)
     except Exception:  # noqa: BLE001
         pass
