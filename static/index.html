@@ -10930,6 +10930,33 @@ async function openLiveDetail(pid,focusBranch){
   S._lsDetail={it,d,open:null,filterBranch:(focusBranch!=null?Number(focusBranch):null)};
   renderLiveDetail();
 }
+// 🕘 מסלול יחידה: לאן הועברה, מי סרק בקליטה ומתי (גם העברות שכבר נסגרו ולא מופיעות בלוח)
+async function snHist(sn){
+  showLoading('מחפש העברות וסריקות…'); let d;
+  try{ d=await api('/api/admin/serial-history?serial='+encodeURIComponent(sn)); }catch(e){ hideLoading(); toast((e&&e.detail)||'הטעינה נכשלה',false); return; }
+  hideLoading(); snHistClose();
+  const el=document.createElement('div'); el.id='snHistOv'; el.className='overlay'; el.style.zIndex=100060; el.onclick=e=>{ if(e.target===el) snHistClose(); };
+  const T=d.transfers||[], ok=new Set(T.map(t=>String(t.op_id))), X=(d.scans||[]).filter(s=>!s.matched||!ok.has(String(s.op_id)));
+  const who=v=>v&&!String(v).startsWith('branch:')?escW(v):'';
+  const row=t=>{
+    const r=Number(t.received), by=who(t.received_by), m=METHOD_LABEL[t.received_method]||(t.received_method==='admin'?'אישור מנהל':'');
+    const st=r===1?`<b style="color:#15803d">✓ נסרק כהתקבל ב${escW(t.to_branch_name)}</b><div class="muted">${[fmtTime(t.received_at),by&&'ע״י '+by,m].filter(Boolean).join(' · ')}</div>`
+      :r===2?`<b style="color:#b45309">↪ נקלט בסניף אחר</b><div class="muted">${[fmtTime(t.received_at),by].filter(Boolean).join(' · ')}</div>`
+      :t.status==='closed'?`<b style="color:#dc2626">נסגר בלי סריקה (חוסר)</b><div class="muted">${[who(t.closed_by),escW(t.close_reason||'')].filter(Boolean).join(' · ')}</div>`
+      :`<b style="color:#b45309">⏳ עדיין לא נסרק ב${escW(t.to_branch_name)}</b>`;
+    return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:9px;display:flex;align-items:center;gap:12px">
+      <div style="flex:1;min-width:0;font-size:13.5px;line-height:1.55"><div style="font-weight:700">${escW(t.from_branch_name)} ← ${escW(t.to_branch_name)}</div>
+      <div class="muted">יצא ${fmtTime(t.created_at)}${who(t.employee)?' · ע״י '+who(t.employee):''} · העברה ${escW(t.op_id)}</div>${st}</div>
+      <button class="btn-ghost" style="padding:7px 11px;font-size:12.5px;white-space:nowrap" onclick="snHistOpen('${escW(t.op_id)}')">מסך הקליטה</button></div>`; };
+  el.innerHTML=`<div class="modal" style="max-width:560px;text-align:right;max-height:84vh;overflow:auto"><h3 style="margin-bottom:2px">העברות וקליטות</h3>
+    <div class="muted" style="font-family:monospace;direction:ltr;text-align:right">${escW(sn)}</div>
+    ${T.length?T.map(row).join(''):'<div class="muted" style="margin:16px 0">לא נמצאה העברה בין סניפים עם הסידורי הזה, ולכן גם לא היה לו מסך קליטה.</div>'}
+    ${X.length?`<div style="font-weight:700;margin-top:16px;font-size:13.5px">סריקות נוספות</div>${X.map(s=>`<div class="muted" style="font-size:12.5px;margin-top:5px">${fmtTime(s.scanned_at)} · ${escW(s.branch_name||'')}${who(s.note)?' · '+who(s.note):''} · ${s.matched?'נקלט':'לא התאים להעברה פתוחה'}</div>`).join('')}`:''}
+    <button class="btn-ghost" style="width:100%;margin-top:16px" onclick="snHistClose()">סגור</button></div>`;
+  document.body.appendChild(el);
+}
+function snHistClose(){ const e=document.getElementById('snHistOv'); if(e) e.remove(); }
+function snHistOpen(op){ snHistClose(); closeModal(); S._fromAdmin=S.view==='admin'; openScan(op); }
 function lsDetailFilter(bid){
   const D=S._lsDetail; if(!D) return;
   D.filterBranch=(D.filterBranch===Number(bid)?null:Number(bid));
@@ -10975,7 +11002,7 @@ function renderLiveDetail(){
         <button class="btn-ghost" style="padding:3px 10px;font-size:12px" onclick="lsDetailFilter(${D.filterBranch})">הצג הכל</button>`:''}</div>
       ${(()=>{S._lsBd={}; S._lsBdUsed={}; (d.branches||[]).forEach(b=>{ if(b.dyn_kind&&!['transit'].includes('')) S._lsBd[String(b.id)]=b; }); return '';})()}
       ${view.length?'':'<div class="muted" style="margin:6px 0 10px">אין יחידות זמינות בסניף הזה</div>'}
-      <table class="serials"><thead><tr><th>סריאל</th><th>סניף</th><th>נקלט</th><th>ספק</th><th>אחריות</th><th>סטטוס</th></tr></thead><tbody>
+      <table class="serials"><thead><tr><th>סריאל</th><th>סניף</th><th>נקלט</th><th>ספק</th><th>אחריות</th><th>סטטוס</th><th></th></tr></thead><tbody>
       ${view.map((s,i)=>{
         let st=dynStatusHtml(s);
         if(!st && s.status===1){
@@ -10993,7 +11020,7 @@ function renderLiveDetail(){
         return `<tr class="srow"${mark} onclick="lsSerialTransfer(${i})" title="בקשת העברה לסניף אחר">
           <td style="direction:ltr;text-align:right;font-family:monospace">${s.serial}</td>
           <td style="font-weight:700">${s.branch_name||s.branch_id||''}</td><td>${ds}</td>
-          <td>${s.supplier||'—'}</td><td>${war}</td><td>${st}</td></tr>`;
+          <td>${s.supplier||'—'}</td><td>${war}</td><td>${st}</td><td><button class="btn-ghost" style="padding:4px 9px;font-size:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px" onclick="event.stopPropagation();snHist('${escW(String(s.serial).replace(/['\\]/g,''))}')" title="העברות וסריקות קליטה של היחידה הזו">${ico('clock',12)} קליטות</button></td></tr>`;
       }).join('')}</tbody></table>
       <div class="muted" style="font-size:12px;margin-top:6px"><span style="display:inline-flex;vertical-align:-2px">${ico('radio',12)}</span> לחיצה על שורת סריאל — בקשת העברה לסניף אחר</div>`;
     }

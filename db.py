@@ -1397,6 +1397,25 @@ def get_transfer(op_id: str) -> dict:
         return t
 
 
+def serial_history(serial: str) -> dict:
+    """כל ההעברות והסריקות של יחידה סידורית, מהחדש לישן. קריאה בלבד.
+    מסך הקליטה מציג רק העברות פתוחות — אחרי שנקלט אין איפה לראות מי סרק ומתי (אסי, 29/12/2026)."""
+    sn = str(serial or "").strip()
+    if len(sn) < 5:
+        return {"transfers": [], "scans": []}
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("""
+            SELECT t.op_id, t.from_branch_id, t.to_branch_id, t.employee, t.created_at, t.status, t.closed_by,
+                   t.close_reason, i.name, i.received, i.received_at, i.received_by, i.received_method
+            FROM transfer_items i JOIN transfers t ON t.op_id = i.op_id
+            WHERE i.serial = ? ORDER BY t.created_at DESC, i.id DESC LIMIT 50"""), (sn,))
+        tr = [dict(r) for r in cur.fetchall()]
+        cur.execute(_q("""SELECT op_id, branch_id, matched, scanned_at, note, method FROM receive_scans
+                          WHERE scanned_code = ? ORDER BY id DESC LIMIT 50"""), (sn,))
+        return {"transfers": tr, "scans": [dict(r) for r in cur.fetchall()]}
+
+
 def receive_item_manual(item_id, op_id, employee=None) -> dict:
     """קליטה ידנית של פריט **ללא סריאל וללא ברקוד** (אין מה לסרוק — למשל מארז Corsair).
     מסמן את השורה הספציפית כנקלטה (received=1, method=manual). ⚠️ גארד: רק פריט שאין לו

@@ -5122,6 +5122,19 @@ def admin_live_serial(q: str, x_admin_key: Optional[str] = Header(None), x_devic
     return {"found": bool(matches), "matches": matches}
 
 
+@app.get("/api/admin/serial-history")
+def admin_serial_history(serial: str, x_admin_key: Optional[str] = Header(None),
+                         x_device_token: Optional[str] = Header(None)):
+    """מסלול יחידה סידורית: לאן הועברה, מי סרק אותה בקליטה ומתי, ומה עדיין מחכה לסריקה."""
+    _require_admin_or_device(x_admin_key, x_device_token)
+    d = db.serial_history(serial)
+    for t in d["transfers"]:
+        _enrich(t)
+    for s in d["scans"]:
+        s["branch_name"] = cfg.branch_name(s.get("branch_id"))
+    return d
+
+
 # ══════════════════════════════════════════════════════════════════════
 # 📦 הורדה מהמלאי + בדיקת מחיר (מסך סריקה חכם) — נקלט ב-GreenOS, מוזן לקופה ע"י
 #    סוכן RPA. שדה סריקה אחד: סריאל בהעברה → קליטה; אחרת → כרטיס מחיר + הורדה.
