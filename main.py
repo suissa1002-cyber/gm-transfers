@@ -6,6 +6,7 @@ Transfers app — FastAPI backend.
 import os
 import uuid
 import re
+import html as html_mod
 import json as json_mod
 import logging
 from typing import Optional
@@ -115,7 +116,12 @@ async def _user_auth_mw(request: Request, call_next):
     if not u:
         return JSONResponse(status_code=401, content={
             "detail": "הכניסה פגה — יש להתחבר מחדש", "code": "user_session"})
-    if u["role"] != "owner":
+    _quick = str(_sess.get("device_token") or "").startswith("quick:")
+    if _quick and _sess["device_token"] != "quick:" + _client_ip(request):
+        # כניסה מהירה תקפה רק מהרשת שממנה אושרה
+        return JSONResponse(status_code=401, content={
+            "detail": "הכניסה המהירה תקפה רק מהסניף שבו אושרה", "code": "user_session"})
+    if u["role"] != "owner" and not _quick:
         # ⚠️ עובד רק ממכשיר מאושר — לא מהבית עם קישור ששמר (דרישת אסי)
         dtok = request.headers.get("x-device-token") or ""
         d = await run_in_threadpool(db.device_get, dtok) if dtok else None
@@ -2228,6 +2234,7 @@ def admin_users_list(x_admin_key: Optional[str] = Header(None)):
     for u in db.users_list():
         pu = _user_public(u)
         pu["sessions"] = len(db.sessions_for_user(u["id"]))
+        pu["quick"] = next((s for s, i in _quick_links().items() if i == u["id"]), "")
         out.append(pu)
     return {"users": out, "catalog": _perms.catalog()}
 
@@ -2323,6 +2330,158 @@ def legacy_key_set(body: LegacyKeyIn):
     except Exception:  # noqa: BLE001
         pass
     return {"ok": True, "blocked": bool(body.blocked)}
+
+
+# ── ⚡ כניסה מהירה באישור טלגרם (30/12/2026, אסי) ──
+# כתובת קצרה (‎/katya) שמקלידים במחשב של סניף → אסי מאשר בטלגרם → המשתמש נכנס בלי סיסמה,
+# רק בלשונית הזו (sessionStorage), בלי לגעת בחיבור של הסניף. הכתובת ניתנת לניחוש ולכן אינה סוד:
+# ההגנה היא רשת של סניף + אישור אנושי עם מספר התאמה + תפוגה. לא לבעלים.
+_QUICK_REQ: dict = {}     # rid → בקשה (זיכרון; פריסה מוחקת → מבקשים שוב)
+_QUICK_RATE: dict = {}
+_QUICK_TTL = 300
+_QUICK_HOURS = 12
+
+
+def _quick_links() -> dict:
+    try:
+        return {str(k): int(v) for k, v in json_mod.loads(db.setting_get("quick_links") or "{}").items()}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _quick_user(slug: str):
+    u = db.user_get(_quick_links().get((slug or "").strip().lower()) or 0)
+    return u if u and u["active"] and u["role"] == "user" else None
+
+
+class QuickLinkIn(BaseModel):
+    slug: str = ""
+
+
+@app.post("/api/admin/users/{uid}/quick-link")
+def admin_quick_link(uid: int, body: QuickLinkIn, x_admin_key: Optional[str] = Header(None)):
+    """קביעת כתובת כניסה מהירה לעובד; ריק = ביטול."""
+    _require_owner(x_admin_key)
+    u = db.user_get(uid)
+    if not u or u["role"] != "user":
+        raise HTTPException(400, "כניסה מהירה היא לעובדים בלבד, לא לבעלים")
+    slug = (body.slug or "").strip().lower()
+    links = {s: i for s, i in _quick_links().items() if i != uid}
+    if slug:
+        if not re.fullmatch(r"[a-z]{3,20}", slug):
+            raise HTTPException(400, "3 עד 20 אותיות באנגלית, בלי רווחים")
+        if slug in links or any(getattr(r, "path", "") == "/" + slug for r in app.routes):
+            raise HTTPException(400, "הכתובת הזו כבר תפוסה")
+        links[slug] = uid
+    db.setting_set("quick_links", json_mod.dumps(links), by=_actor_name(x_admin_key, None))
+    return {"ok": True, "slug": slug}
+
+
+class QuickReqIn(BaseModel):
+    slug: str
+
+
+class QuickStatusIn(BaseModel):
+    rid: str
+
+
+@app.post("/api/auth/quick/request")
+def quick_request(body: QuickReqIn, request: Request):
+    import secrets as _sec
+    import time as _tm
+    u = _quick_user(body.slug)
+    if not u:
+        raise HTTPException(404, "הקישור לא פעיל")
+    ip, now = _client_ip(request), _tm.time()
+    branch = _IP_BRANCH.get(ip)
+    if not branch:
+        d = next((d for d in db.device_list() if d.get("status") == "approved" and d.get("ip") == ip), None)
+        branch = d and (_device_branch(d) or "?")
+    if not branch:
+        raise HTTPException(400, "הכניסה הזו עובדת רק ממחשב שנמצא ברשת של סניף")
+    hits = _QUICK_RATE.setdefault(ip, [])
+    hits[:] = [t for t in hits if now - t < 3600]
+    if len(hits) >= 6:
+        raise HTTPException(429, "יותר מדי בקשות. נסה שוב בעוד שעה")
+    hits.append(now)
+    for k, r in list(_QUICK_REQ.items()):   # בקשה חדשה מבטלת קודמת של אותו משתמש
+        if r["uid"] == u["id"] or now - r["at"] > 3600:
+            _QUICK_REQ.pop(k, None)
+    rid, short, code = _sec.token_urlsafe(32), _sec.token_hex(8), 10 + _sec.randbelow(90)
+    _QUICK_REQ[rid] = {"uid": u["id"], "ip": ip, "at": now, "status": "pending", "short": short}
+    name = html_mod.escape(u["name"] or "")
+    where = cfg.branch_name(branch) if str(branch).isdigit() else "סניף"
+    _tg_admin(f"⚡ <b>{name} מבקש/ת כניסה מהירה ל-GreenOS</b>\n"
+              f"📍 מהרשת של סניף {html_mod.escape(str(where))}\n"
+              f"💻 {html_mod.escape(_ua_human(request.headers.get('user-agent', '')))} · IP <code>{ip}</code>\n"
+              f"🔢 המספר על המסך שם: <b>{code}</b>\n\n"
+              f"לאשר רק אם זה המספר שרואים אצל {name}. הכניסה ל-{_QUICK_HOURS} שעות, בלשונית אחת.",
+              buttons=[{"text": "✅ אשר", "callback_data": f"ql:ok:{short}"},
+                       {"text": "❌ דחה", "callback_data": f"ql:no:{short}"}])
+    return {"rid": rid, "code": code}
+
+
+@app.post("/api/auth/quick/status")
+def quick_status(body: QuickStatusIn, request: Request):
+    import time as _tm
+    r = _QUICK_REQ.get(body.rid or "")
+    if not r or r["ip"] != _client_ip(request) or _tm.time() - r["at"] > _QUICK_TTL + 60:
+        return {"status": "expired"}
+    if r["status"] != "approved":
+        if r["status"] == "pending" and _tm.time() - r["at"] > _QUICK_TTL:
+            return {"status": "expired"}
+        return {"status": r["status"]}
+    if _QUICK_REQ.pop(body.rid, None) is None:   # האסימון נמסר פעם אחת בלבד
+        return {"status": "expired"}
+    u = db.user_get(r["uid"])
+    if not u or not u["active"] or u["role"] != "user":
+        return {"status": "denied"}
+    token = db.session_create(u["id"], "quick:" + r["ip"], days=_QUICK_HOURS / 24)
+    db.sales_state_set(f"qls:{r['short']}", db._tok_hash(token))   # לכפתור "נתק" בטלגרם
+    return {"status": "approved", "token": token, "branch_id": cfg.ADMIN_BRANCH_ID,
+            "branch_name": cfg.branch_name(cfg.ADMIN_BRANCH_ID)}
+
+
+def _tg_quick_callback(cb: dict, data: str):
+    import requests as _rq
+    import time as _tm
+    msg = cb.get("message") or {}
+    chat = (msg.get("chat") or {}).get("id")
+
+    def _tg(method, payload):
+        try:
+            _rq.post(f"https://api.telegram.org/bot{TG_BOT}/{method}", json=payload, timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+    _tg("answerCallbackQuery", {"callback_query_id": cb.get("id")})
+    if str(chat or "") != str(TG_ADMIN_CHAT):
+        return {"ok": True}
+
+    def _edit(suffix, buttons=None):
+        p = {"chat_id": chat, "message_id": msg.get("message_id"),
+             "text": (msg.get("text") or "").split("\n\n")[0] + "\n\n" + suffix}
+        if buttons:
+            p["reply_markup"] = {"inline_keyboard": [buttons]}
+        _tg("editMessageText", p)
+    act, short = (data.split(":", 2) + ["", ""])[1:3]
+    r = next((x for x in list(_QUICK_REQ.values()) if x["short"] == short), None)
+    if act == "off":
+        if r:
+            r["status"] = "denied"
+        h = db.sales_state_get(f"qls:{short}")
+        n = db.session_delete_hash(h) if h else 0
+        _edit("🔌 נותק" if n or r else "ℹ️ הכניסה הזו כבר לא פעילה")
+        return {"ok": True}
+    if not r or r["status"] != "pending" or _tm.time() - r["at"] > _QUICK_TTL:
+        _edit("⌛ הבקשה פגה או כבר טופלה")
+        return {"ok": True}
+    if act == "ok":
+        r["status"] = "approved"
+        _edit(f"✅ אושר. הכניסה פתוחה עד {_QUICK_HOURS} שעות", [{"text": "🔌 נתק עכשיו", "callback_data": f"ql:off:{short}"}])
+    elif act == "no":
+        r["status"] = "denied"
+        _edit("❌ נדחה")
+    return {"ok": True}
 
 
 @app.post("/api/admin/users/{uid}/logout-all")
@@ -8227,6 +8386,7 @@ DEVICE_ENFORCE = os.getenv("DEVICE_ENFORCE", "").strip() in ("1", "true", "yes")
 TG_BOT = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TG_ADMIN_CHAT = os.getenv("TELEGRAM_ADMIN_CHAT", "448181407").strip()
 _GATED = ("/api/transfers", "/api/scan", "/api/broadcast", "/api/stats")
+_IP_BRANCH: dict = {}   # ip → הסניף של מכשיר מאושר שעובד משם (כניסה מהירה רק מרשת של סניף)
 
 
 def _sig(token: str, action: str) -> str:
@@ -8662,6 +8822,7 @@ async def _device_gate(request, call_next):
                 if locked and str(bid) != locked:
                     return JSONResponse({"detail": "המכשיר נעול לסניף אחר — החלפת סניף דורשת אישור מנהל",
                                          "code": "branch-locked"}, status_code=401)
+            _IP_BRANCH[_client_ip(request)] = _device_branch(d)
             try:
                 db.device_touch(tok, bid)
             except Exception:  # noqa: BLE001
@@ -15421,6 +15582,9 @@ async def tg_admin_webhook(request: Request, background: BackgroundTasks):
         return _tg_device_callback(cb, data)
     if data.startswith("strec:"):
         return _tg_recover_callback(cb, data)
+    if data.startswith("ql:"):
+        from starlette.concurrency import run_in_threadpool as _rtp
+        return await _rtp(_tg_quick_callback, cb, data)
     if not data.startswith("stlr:"):
         background.add_task(_tg_forward_to_invoice, raw)
         return {"ok": True}
@@ -22333,6 +22497,13 @@ def service_worker():
     """ה-service worker חייב להיות מוגש מהשורש כדי לקבל scope '/'. """
     return FileResponse(os.path.join(_static_dir, "sw.js"),
                         media_type="application/javascript")
+
+
+@app.get("/{slug}")   # ⚠️ תמיד אחרון: תופס כל כתובת בת מילה אחת שלא נתפסה קודם
+def quick_page(slug: str):
+    if not _quick_user(slug):
+        raise HTTPException(404, "Not Found")
+    return FileResponse(os.path.join(_static_dir, "quick.html"), headers={"Cache-Control": "no-store"})
 
 
 if __name__ == "__main__":

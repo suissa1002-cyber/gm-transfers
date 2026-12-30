@@ -5,6 +5,12 @@
 <!-- maximum-scale=1: מבטל את הזום האוטומטי של iOS בכניסה לשדות טפסים (כולל ה-iframe של PayPlus) -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>GreenOS — Green Mobile</title>
+<script>
+// ⚡ כניסה מהירה (/katya): הלשונית הזו שומרת הכול ב-sessionStorage, כדי שהחיבור של הסניף באותו דפדפן לא ישתנה.
+// חייב לרוץ לפני כל קוד אחר בדף.
+var GQ=''; try{ GQ=sessionStorage.getItem('gq')||''; }catch(e){}
+if(GQ){ Object.defineProperty(window,'localStorage',{value:window.sessionStorage,configurable:true}); try{ delete window.PushManager; }catch(e){} }
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E📦%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -2157,7 +2163,8 @@ function can(f){ return !S.user || S.user.role==='owner' || (S.user.perms||[]).i
 function isOwner(){ return S.user ? S.user.role==='owner' : !!S.adminKey; }
 function userLogout(silent){
   const k=S.adminKey;
-  if(k&&String(k).startsWith('u:')) fetchT('/api/auth/logout',{method:'POST',headers:authH({})},8000).catch(()=>{});
+  if(k&&String(k).startsWith('u:')) fetchT('/api/auth/logout',{method:'POST',headers:authH({}),keepalive:true},8000).catch(()=>{});
+  if(GQ){ S.adminKey=null; sessionStorage.clear(); location.replace('/'+GQ+'?out=1'); return; }
   S.adminKey=null; S.user=null; localStorage.removeItem('tr_admin_key');
   if(TC.open) tcToggle(false); TC.msgs=[]; TC.lastId=0; tcBadge({count:0,mentions:0});
   if(!silent){ toggleDrawer(false); S.view='board'; S.adminData=null; S.homeData=null; render(); }
@@ -2284,6 +2291,7 @@ function renderUsers(){
       <div class="us-act">
         <button class="btn-ghost" onclick="userEditModal(${u.id})">עריכה</button>
         <button class="btn-ghost" onclick="userResetPw(${u.id})">איפוס סיסמה</button>
+        ${own?'':`<button class="btn-ghost" onclick="userQuick(${u.id})">${u.quick?`כניסה מהירה: <span style="direction:ltr;display:inline-block">/${escW(u.quick)}</span>`:'כניסה מהירה'}</button>`}
         <button class="btn-ghost" onclick="userToggleActive(${u.id})">${u.active?'חסימה':'שחרור'}</button>
         ${u.sessions?`<button class="btn-ghost" onclick="userLogoutAll(${u.id})">ניתוק</button>`:''}
       </div></div>`;
@@ -2360,6 +2368,14 @@ function userResetPw(uid){
       catch(e){ return e.detail||'האיפוס נכשל'; }
       toast('הסיסמה אופסה',true); loadUsers();
     }});
+}
+// ⚡ כתובת קצרה לכניסה ממחשב של סניף באישור טלגרם, בלי סיסמה
+function userQuick(uid){
+  const u=S.usersData.users.find(x=>x.id===uid);
+  const save=async(slug)=>{ await api('/api/admin/users/'+uid+'/quick-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug})}); loadUsers(); };
+  if(u.quick){ if(confirm(`הכתובת של ${u.name}:\n${location.host}/${u.quick}\n\nלבטל את הכניסה המהירה?`)) save('').then(()=>toast('הכניסה המהירה בוטלה',true)).catch(e=>toast(e.detail||'הפעולה נכשלה',false)); return; }
+  modal({title:'כניסה מהירה — '+escW(u.name),sub:`מילה קצרה באנגלית. ${escW(u.name)} מקליד/ה ${location.host}/המילה במחשב של סניף, ואתה מאשר בטלגרם.`,placeholder:'למשל dana',
+    onok:async(v)=>{ try{ await save(v); }catch(e){ return e.detail||'השמירה נכשלה'; } toast('נשמר',true); }});
 }
 function _secAgo(s){ s=Number(s)||0; return s<90?Math.max(1,s)+' שניות':s<5400?Math.round(s/60)+' דקות':Math.round(s/3600)+' שעות'; }
 async function legacyToggle(block){
@@ -3340,7 +3356,7 @@ async function tcPollUnread(){
 }
 // מנוי ההתראות של המכשיר → משויך למשתמש המחובר (כדי שתיוג/נושא יגיעו לטלפון שלו)
 async function tcPushBind(){
-  if(!S.user||!('serviceWorker' in navigator)) return;
+  if(GQ||!S.user||!('serviceWorker' in navigator)) return;   // כניסה מהירה: לא לקשור את התראות המחשב של הסניף לעובד
   try{ const reg=await navigator.serviceWorker.getRegistration(); const sub=reg&&await reg.pushManager.getSubscription();
     if(sub) await api('/api/chat/push-bind',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});
   }catch(e){}
@@ -14170,7 +14186,7 @@ async function adminOpen(opId){
 
 // ── התראות רקע: בודק העברות נכנסות חדשות בכל מצב (גם אם לא על מסך הלוח) ──
 function waPingActive(){   // heartbeat: אני פעיל במערכת → השרת לא ישלח push לטלפון
-  if(S.adminKey && document.visibilityState==='visible')
+  if(!GQ && S.adminKey && document.visibilityState==='visible')
     api('/api/admin/wa/active',{method:'POST'}).catch(()=>{});
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') waPingActive(); });
@@ -14327,7 +14343,7 @@ function pbxNotify(){
     setTimeout(()=>{ try{ ctx.close(); }catch(e){} },800);
   }catch(e){}
 }
-function startPbxPoll(){ if(_pbxTimer) return; pbxPoll(); _pbxTimer=setInterval(pbxPoll,1500); }
+function startPbxPoll(){ if(GQ||_pbxTimer) return; pbxPoll(); _pbxTimer=setInterval(pbxPoll,1500); }
 async function pbxPoll(){
   if(!S.adminKey||!can('calls')) return;
   let cs;
@@ -15596,7 +15612,7 @@ async function crmRepairsLoad(phone){
 // ── ☎️ טלפון WebRTC מוטמע (JsSIP) — שלוחה 202 מול 1com. ענה/נתק/השתק בתוך הפופאפ ──
 let _pbxUA=null, _pbxSession=null, _pbxCallTimer=null, _pbxCallStart=0, _pbxSipReg=false, _pbxAnswered=false, _pbxIce=[], _pbxServer='';
 async function startPbxSip(){
-  if(_pbxUA || !S.adminKey || !can('calls')) return;
+  if(GQ || _pbxUA || !S.adminKey || !can('calls')) return;   // כניסה מהירה: לא לחטוף את קו הטלפון מעמדת האתר
   let cfg; try{ cfg=await api('/api/admin/pbx/webrtc-config'); }catch(e){ return; }
   if(!cfg || !cfg.enabled || !cfg.wss) return;
   // לשונית שנטענה ברקע לא גונבת את הקו מלשונית אחרת שכבר מחזיקה אותו
@@ -15855,9 +15871,10 @@ async function bootApp(){
 }
 (async()=>{
   loadState(); applyTheme();
-  S.deviceToken=deviceToken();
+  S.deviceToken=deviceToken(); if(GQ) document.title='GreenOS — כניסה אישית';
   try{ S.cfg=await (await fetchT('/api/config',{},15000)).json(); }catch(e){}
   // רישום מכשיר שקט: מאושר/קיים → ממשיך רגיל; חדש לגמרי → מסך בקשת גישה
+  if(GQ) return bootApp();   // אושר בטלגרם לכניסה הזו; לא רושמים מכשיר
   try{
     const st=await deviceRegister('');
     if(st==='pending') return devicePendingScreen('');

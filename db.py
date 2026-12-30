@@ -5679,6 +5679,11 @@ def session_user(token: str):
         sess = _row_to_dict(cur.fetchone())
     if not sess or str(sess.get("expires_at") or "") < _dt.now().isoformat(timespec="seconds"):
         return None, None
+    if str(sess.get("device_token") or "").startswith("quick:"):
+        # כניסה מהירה: לשונית שנסגרה (בלי פעילות שעה) לא חוזרת לחיים ב"שחזר לשונית"
+        seen = _dt.fromisoformat(str(sess["last_seen"]))
+        if (_dt.now(seen.tzinfo) - seen).total_seconds() > 3600:
+            return None, None
     u = user_get(sess["user_id"])
     if not u or not u["active"]:
         return None, None
@@ -5692,7 +5697,10 @@ def session_touch(token: str, days: int = 30):
     exp = (_dt.now() + _td(days=days)).isoformat(timespec="seconds")
     with _conn() as c:
         cur = c.cursor()
-        cur.execute(_q("UPDATE user_sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?"),
+        # כניסה מהירה (quick:) לא מתארכת — נגמרת בשעה שנקבעה באישור
+        cur.execute(_q("""UPDATE user_sessions SET last_seen = ?,
+                          expires_at = CASE WHEN substr(device_token, 1, 6) = 'quick:' THEN expires_at ELSE ? END
+                          WHERE token_hash = ?"""),
                     (now_iso(), exp, _tok_hash(token)))
 
 
@@ -5700,6 +5708,13 @@ def session_delete(token: str):
     with _conn() as c:
         cur = c.cursor()
         cur.execute(_q("DELETE FROM user_sessions WHERE token_hash = ?"), (_tok_hash(token),))
+
+
+def session_delete_hash(token_hash: str) -> int:
+    with _conn() as c:
+        cur = c.cursor()
+        cur.execute(_q("DELETE FROM user_sessions WHERE token_hash = ?"), (str(token_hash),))
+        return cur.rowcount or 0
 
 
 def sessions_delete_for_user(uid) -> int:
