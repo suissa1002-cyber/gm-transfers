@@ -14850,7 +14850,7 @@ async function loadHomeChecks(){
   if(S.homeChecksAt && Date.now()-S.homeChecksAt<300000) return;   // cache 5 דק'
   S.homeChecksAt=Date.now();
   try{
-    const r=await api('/api/checks/list');   // כל הצ'קים (קודם נטענו רק 500 הראשונים), בלי בוטלו
+    const r=await api('/api/checks/list?cached=1');   // כל הצ'קים (קודם נטענו רק 500 הראשונים), בלי בוטלו
     S.homeChecks=(r.checks||[]).filter(c=>c.group!=='group_mkzhynwd').map(c=>({id:c.id, payee:c.supplier, checkNum:c.number,
       amount:c.amount, valueDate:c.due, bank:c.bank, status:c.group_title}));
     if(S.view==='home') renderHome();

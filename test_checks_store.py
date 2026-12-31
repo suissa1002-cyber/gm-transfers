@@ -85,6 +85,9 @@ try: S.import_items(); check("Monday חלקי → לא מעדכן", False)
 except RuntimeError: check("Monday חלקי → לא מעדכן", True)
 BOARD.update(keep)
 
+DOWN[0] = True; r = c.get("/api/checks/list", headers=K).json(); check("Monday לא זמין → המסך נטען מהעותק, עם השעה", len(r["checks"]) == 5 and r["as_of"] and r["checks"][0]["image"], r)
+check("Monday לא זמין → הוספה נדחית ולא הולכת לאיבוד בשקט", c.post("/api/checks/add", headers=K, data={"number": "1", "supplier": "a", "amount": "1", "due": "2099-01-01"}).status_code == 502); DOWN[0] = False
+_g, CALLS = S.gql, []; S.gql = lambda *a, **k: (CALLS.append(1), _g(*a, **k))[1]; r = c.get("/api/checks/list?cached=1", headers=K).json(); check("מסך הבית לא קורא ל-Monday", not CALLS and len(r["checks"]) == 5)
 F = {"number": "2001", "supplier": "המילטון", "amount": "1,234.50", "due": "2099-05-01", "bank": "בנק לאומי", "notes": "x"}
 UP_FAIL[0] = True; n = len(BOARD); r = c.post("/api/checks/add", headers=K, data=F, files={"file": ("a.jpg", jpg(), "image/jpeg")})
 check("monday: צילום נכשל → הצ'ק לא נשאר", r.status_code == 502 and len(BOARD) == n, r.text); UP_FAIL[0] = False
@@ -96,7 +99,7 @@ check("קובץ שאינו תמונה נדחה", c.post("/api/checks/add", heade
 
 S.import_items(); r = c.post("/api/checks/store", headers=A, json={"mode": "greenos"}); check("⛔ מעבר נחסם כשחסר צילום", r.status_code == 400 and S.mode() == "monday", r.text)
 S.import_images(); r = c.post("/api/checks/store", headers=A, json={"mode": "greenos"}); check("⛔ מעבר נחסם בלי עותק שני", r.status_code == 400 and "העותק השני" in r.text, r.text)
-os.environ.update(R2_ACCOUNT_ID="acc", R2_ACCESS_KEY_ID="k", R2_SECRET_ACCESS_KEY="s", R2_BUCKET="b"); S.tick()
+os.environ.update(R2_ACCOUNT_ID="acc", R2_ACCESS_KEY_ID="k", R2_SECRET_ACCESS_KEY="s", R2_BUCKET="b"); CALLS.clear(); S.r2_originals(); check("העלאת מקורות: קריאה אחת לכל הקבוצה", len(CALLS) == 1, len(CALLS)); S.tick()
 check("מקורות מלאים ב-R2, זהים", sum("originals" in k for k in R2) == 5 and R2["b/checks/originals/1/10.jpg"] == ASSETS["10"], list(R2))
 r = c.post("/api/checks/store", headers=A, json={"mode": "greenos"}); check("מעבר הצליח", r.status_code == 200 and S.mode() == "greenos", r.text)
 check("עותק יומי ב-R2", len(json.loads(R2[f"b/checks/daily/{T}.json"])["checks"]) == 6)
@@ -139,6 +142,15 @@ def _same(o):
     a = Image.open(io.BytesIO(S.shrink(_o(o), quality=95))); b = ImageOps.exif_transpose(Image.open(io.BytesIO(_o(o)))).convert("RGB")
     return a.size == b.size and sum(abs(x - y) for p, q in zip(a.getdata(), b.getdata()) for x, y in zip(p, q)) / (a.size[0] * a.size[1] * 3) < 12
 check("כיוון צילום: זהה לספרייה בכל 8 המצבים", all(_same(o) for o in range(1, 9)), [o for o in range(1, 9) if not _same(o)])
+import importlib.util as _iu
+_sp = _iu.spec_from_file_location("ck_real", S.__file__); _m = _iu.module_from_spec(_sp); _sp.loader.exec_module(_m)
+class _L:
+    status_code = 200
+    @staticmethod
+    def json(): return {"errors": [{"message": "Daily limit exceeded", "extensions": {"code": "DAILY_LIMIT_EXCEEDED", "retry_in_seconds": 60}}]}
+_m.requests = type("Q", (), {"post": staticmethod(lambda *a, **k: _L)})
+try: _m.gql("{x}"); check("מכסה יומית → הודעה בעברית עם שעה", False)
+except _m.MondayLimit as e: check("מכסה יומית → הודעה בעברית עם שעה", re.search(r"\d\d:\d\d", str(e)), str(e))
 # חתימת R2 מול הדוגמה הרשמית של AWS (S3 GET Object)
 h = S.sign_v4("GET", "examplebucket.s3.amazonaws.com", "/test.txt", hashlib.sha256(b"").hexdigest(), "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "20130524T000000Z", region="us-east-1", extra={"range": "bytes=0-9"})
 check("חתימה תואמת לדוגמה הרשמית", h["Authorization"].endswith("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), h)

@@ -9490,10 +9490,10 @@ def _checks_call(fn, *a, **k):
 
 
 @app.get("/api/checks/list")
-def checks_list(x_admin_key: Optional[str] = Header(None), x_checks_key: Optional[str] = Header(None)):
+def checks_list(cached: int = 0, x_admin_key: Optional[str] = Header(None), x_checks_key: Optional[str] = Header(None)):
     _checks_auth(x_admin_key, x_checks_key)
     import checks_store as cks
-    return _checks_call(cks.list_checks)
+    return _checks_call(cks.list_checks, bool(cached))
 
 
 async def _checks_form(request: Request):

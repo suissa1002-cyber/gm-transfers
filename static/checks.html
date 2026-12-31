@@ -1951,7 +1951,8 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                 const dateRange = getDateRange();
                 const res = await ckApi('list');
                 ckMode = res.mode;
-                document.getElementById('ckSource').textContent = ckMode === 'greenos' ? 'נשמר ב-GreenOS' : 'מחובר ל-Monday';
+                document.getElementById('ckSource').textContent = ckMode === 'greenos' ? 'נשמר ב-GreenOS'
+                    : res.as_of ? 'Monday לא זמין · מוצג עותק מ-' + res.as_of.slice(11,16) : 'מחובר ל-Monday';
                 document.getElementById('mondayBtn').style.display = ckMode === 'greenos' ? 'none' : '';
                 allChecksFull = res.checks
                     .map(c => ({ id: c.id, name: c.number, status: c.supplier, numbers__1: c.amount, date__1: c.due,

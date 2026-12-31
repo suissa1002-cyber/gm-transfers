@@ -101,6 +101,10 @@ def _amt(v) -> float:
 
 
 # ───────────────────────── Monday ─────────────────────────
+class MondayLimit(RuntimeError):
+    pass
+
+
 def gql(query: str, variables=None, timeout=60) -> dict:
     tok = os.getenv("MONDAY_API_TOKEN", "").strip()
     if not tok:
@@ -112,6 +116,10 @@ def gql(query: str, variables=None, timeout=60) -> dict:
     except Exception:  # noqa: BLE001
         raise RuntimeError(f"Monday החזיר תשובה לא תקינה ({r.status_code})")
     if j.get("errors") or j.get("error_message") or not isinstance(j.get("data"), dict):
+        if "DAILY_LIMIT" in str(j):
+            sec = re.search(r"'retry_in_seconds': (\d+)", str(j))
+            t = (dt.datetime.now(_IL) + dt.timedelta(seconds=int(sec[1]))).strftime("%H:%M") if sec else "חצות"
+            raise MondayLimit(f"Monday הגיע למכסה היומית. שמירה תתאפשר שוב בסביבות {t}")
         raise RuntimeError(str(j.get("errors") or j.get("error_message") or j)[:300])
     return j["data"]
 
@@ -219,6 +227,10 @@ def monday_image(asset_id) -> bytes:
     url = (_asset_urls([asset_id]).get(str(asset_id)) or (None,))[0]
     if not url:
         return b""
+    return _download(url)
+
+
+def _download(url) -> bytes:
     r = requests.get(url, timeout=60)
     r.raise_for_status()
     return r.content
@@ -238,15 +250,28 @@ def eff_group(d: dict, today: str) -> str:
     return G_PASSED if (d["due_date"] or "9999") < today else G_ACTIVE
 
 
-def list_checks() -> dict:
+def list_checks(cached=False) -> dict:
+    """cached — מסך הבית: מהעותק שלנו, בלי לבזבז קריאות ל-Monday (המכסה היומית משותפת לכולם)."""
     if mode() == "monday":
-        return {"mode": "monday", "checks": [_public(d, (d["assets"] or [""])[0], d["grp"]) for d in monday_fetch_all()]}
+        at = db.setting_get("checks_items_at") or ""
+        if not (cached and at):
+            try:
+                return {"mode": "monday", "checks": [_public(d, (d["assets"] or [""])[0], d["grp"]) for d in monday_fetch_all()]}
+            except Exception as e:  # noqa: BLE001 — Monday לא זמין: מציגים את העותק האחרון, ואומרים את זה
+                if not at:
+                    raise
+                logger.warning("checks list: Monday unavailable, serving copy from %s: %s", at, e)
+        return {"mode": "monday", "as_of": at, "checks": _stored(lambda d: d["grp"])}
+    t = today_il()
+    return {"mode": "greenos", "checks": _stored(lambda d: eff_group(d, t))}
+
+
+def _stored(grp) -> list:
     imgs = {}
     for r in _rows("SELECT id, check_id FROM ck_image WHERE active = 1 ORDER BY pos DESC, created_at"):
         imgs[r["check_id"]] = r["id"]      # האחרון שנכתב = pos הנמוך ביותר, החדש ביותר
-    t = today_il()
     rows = _rows("SELECT %s, id FROM ck_check WHERE missing_in_monday = 0 ORDER BY due_date" % ", ".join(_FIELDS))
-    return {"mode": "greenos", "checks": [_public(d, imgs.get(d["id"], ""), eff_group(d, t)) for d in rows]}
+    return [_public(d, imgs.get(d["id"], ""), grp(d)) for d in rows]
 
 
 # ───────────────────────── כתיבה ─────────────────────────
@@ -609,12 +634,15 @@ def r2_originals(budget=80, pause=0.4) -> dict:
         return {"skipped": True}
     end, ok, bad = time.time() + budget, 0, 0
     rows = _rows("SELECT id, check_id, name, mime, orig_sha FROM ck_image WHERE r2_key IS NULL AND data IS NOT NULL ORDER BY active DESC, id DESC LIMIT 60")
+    need = [r["id"] for r in rows if r["id"].isdigit()]
+    urls = _asset_urls(need) if need else {}   # קריאה אחת ל-60 צילומים: קריאה לכל צילום גמרה את המכסה היומית (31/12/2026)
     for r in rows:
         if time.time() > end:
             break
         try:
             o = _rows("SELECT orig FROM ck_image WHERE id = ?", (r["id"],))[0]["orig"]
-            raw = bytes(o) if o else (monday_image(r["id"]) if r["id"].isdigit() else b"")
+            url = (urls.get(r["id"]) or (None,))[0]
+            raw = bytes(o) if o else (_download(url) if url else b"")
             if not raw or hashlib.sha256(raw).hexdigest() != r["orig_sha"]:
                 raise RuntimeError("המקור לא זהה למה שהועתק")
             ext = (re.search(r"\.([A-Za-z0-9]{2,5})$", r["name"] or "") or [None, "jpg"])[1].lower()
