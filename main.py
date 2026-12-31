@@ -8821,19 +8821,21 @@ async def _device_gate(request, call_next):
         elif request.headers.get("x-user-token"):
             pass   # משתמש: _user_auth_mw מאמת את האסימון ואוכף מכשיר מאושר לעובדים
         else:
-            d = db.device_get(tok) if tok else None
+            # ⚠️ תמיד בת'רד: גישה ל-DB ישר מכאן עוצרת את כל השרת עד שהמאגר עונה (31/12/2026)
+            from starlette.concurrency import run_in_threadpool as _rtp
+            d = await _rtp(db.device_get, tok) if tok else None
             if not d or d.get("status") != "approved":
                 return JSONResponse({"detail": "device not approved", "code": "device"}, status_code=401)
             # נעילת סניף: מכשיר מאושר עובד רק מול הסניף הנעול שלו
             bid = request.query_params.get("branch_id")
             if bid:
-                locked = _device_branch(d)
+                locked = await _rtp(_device_branch, d)
                 if locked and str(bid) != locked:
                     return JSONResponse({"detail": "המכשיר נעול לסניף אחר — החלפת סניף דורשת אישור מנהל",
                                          "code": "branch-locked"}, status_code=401)
-            _IP_BRANCH[_client_ip(request)] = _device_branch(d)
+            _IP_BRANCH[_client_ip(request)] = await _rtp(_device_branch, d)
             try:
-                db.device_touch(tok, bid)
+                await _rtp(db.device_touch, tok, bid)
             except Exception:  # noqa: BLE001
                 pass
     return await call_next(request)
