@@ -29,5 +29,29 @@ t = c.get(f"/api/admin/wa/thread/{P}", headers=H).json()
 assert len(t["messages"]) == 60 and "w5" not in [m["id"] for m in t["messages"]]
 t = c.get(f"/api/admin/wa/thread/{P}?since={1000 + 5 * 60 - 60}", headers=H).json()
 assert "w5" in [m["id"] for m in t["messages"]] and t["messages"][-1]["id"] == "w99", len(t["messages"])
+# 🔴 31/12/26 — חיפושים במקביל תפסו את כל החיבורים למאגר והפילו את GreenOS: רק אחד בכל רגע + תקרת זמן
+S1 = "/api/admin/wa/msg-search?q=1,899"
+with db._WA_SEARCH_LOCK:
+    assert c.get(S1, headers=H).status_code == 429
+    assert c.get(f"{S1}&phone={P}", headers=H).status_code == 200   # שיחה אחת לא מוגבלת
+assert c.get(S1, headers=H).status_code == 200                       # המנעול שוחרר
+QueryCanceled = type("QueryCanceled", (Exception,), {}); _oc = db._conn; _sql = []
+class _Cur:
+    def execute(self, q, a=()):
+        _sql.append(q)
+        if q.startswith("SELECT"): raise QueryCanceled("timeout")
+class _Cx:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cursor(self): return _Cur()
+db._conn, db._USE_PG = (lambda: _Cx()), True
+try:
+    try: db.wa_msg_search("1,899"); assert False
+    except db.WaSearchSlow: pass
+    assert _sql[0] == "SET LOCAL statement_timeout = '15s'", _sql
+    assert not db._WA_SEARCH_LOCK.locked()
+finally:
+    db._conn, db._USE_PG = _oc, False
+assert c.get(S1, headers=H).status_code == 200
 os.unlink(_tmp)
 print("✅ חיפוש מלל בוואטסאפ + טעינת היסטוריה לתוצאה ישנה")

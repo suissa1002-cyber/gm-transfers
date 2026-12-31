@@ -10643,7 +10643,12 @@ def wa_msg_search(q: str = "", phone: str = "", x_admin_key: Optional[str] = Hea
     """חיפוש מלל בתוך ההודעות (26/10, אסי: "לקוחה טענה שהבטיחו לה מחיר — היה צריך לגלול") —
     בכל השיחות (phone ריק) או בשיחה אחת. מחזיר קטע סביב ההתאמה לתצוגה."""
     _require_admin(x_admin_key)
-    rows = db.wa_msg_search(q, re.sub(r"\D", "", phone or ""), limit=80 if phone else 40)
+    try:
+        rows = db.wa_msg_search(q, re.sub(r"\D", "", phone or ""), limit=80 if phone else 40)
+    except db.WaSearchBusy:
+        raise HTTPException(429, "חיפוש אחר בהודעות עדיין רץ — נסה שוב בעוד כמה שניות")
+    except db.WaSearchSlow:
+        raise HTTPException(504, "החיפוש בהודעות לקח יותר מדי זמן והופסק")
     toks = db.wa_search_tokens(q)
     out = []
     for r in rows:

@@ -3541,6 +3541,21 @@ def wa_search_tokens(q: str) -> list:
     return [w for w in q.split() if w and w not in _CURRENCY_TOKENS]
 
 
+class WaSearchBusy(Exception):
+    """חיפוש אחר בכל ההודעות כבר רץ."""
+
+
+class WaSearchSlow(Exception):
+    """החיפוש עבר את הזמן המותר והופסק."""
+
+
+# 🔴 31/12/2026: חיפוש בכל ההודעות סורק את כל הטבלה (48–77 שניות כשרצים כמה יחד), והמסך
+# שלח אחד על כל עצירה בהקלדה. 8 כאלה תפסו את כל 8 החיבורים ב-pool → השרת לא ענה 50 שניות,
+# 502 לכולם ו-Render הפעיל אותו מחדש. לכן: אחד בכל רגע, ועם תקרת זמן.
+_WA_SEARCH_LOCK = threading.Lock()
+_WA_SEARCH_MAX_S = 15
+
+
 def wa_msg_search(q: str, phone: str = "", limit: int = 60) -> list:
     """חיפוש טקסט חופשי בתוכן ההודעות (כמו בוואטסאפ) — בכל השיחות או בשיחה אחת. חדש→ישן.
     כל המילים חייבות להופיע (לא כביטוי מדויק), אחרי אותו נרמול משני הצדדים."""
@@ -3555,10 +3570,23 @@ def wa_msg_search(q: str, phone: str = "", limit: int = 60) -> list:
         args.append(str(phone))
     sql += " ORDER BY ts DESC LIMIT ?"
     args.append(int(limit))
-    with _conn() as c:
-        cur = c.cursor()
-        cur.execute(_q(sql), tuple(args))
-        return [dict(r) for r in cur.fetchall()]
+    whole = not phone          # שיחה אחת = אינדקס, מהיר; כל השיחות = סריקה מלאה
+    if whole and not _WA_SEARCH_LOCK.acquire(blocking=False):
+        raise WaSearchBusy()
+    try:
+        with _conn() as c:
+            cur = c.cursor()
+            if _USE_PG:
+                cur.execute(f"SET LOCAL statement_timeout = '{_WA_SEARCH_MAX_S}s'")   # לטרנזקציה הזו בלבד
+            cur.execute(_q(sql), tuple(args))
+            return [dict(r) for r in cur.fetchall()]
+    except Exception as e:
+        if type(e).__name__ == "QueryCanceled":
+            raise WaSearchSlow() from e
+        raise
+    finally:
+        if whole:
+            _WA_SEARCH_LOCK.release()
 
 
 def wa_msg_count() -> int:

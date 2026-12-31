@@ -7550,6 +7550,10 @@ function waListHTML(rows){
         <div style="min-width:0;flex:1"><div class="nm">${escW(nm(r.phone))}</div>
         <div class="lm" style="white-space:normal">${r.direction==='out'?'<b>אנחנו:</b> ':''}${waHl(r.snippet,q)}</div></div>
         <div class="meta muted" style="font-size:11px">${r.ts?new Date(r.ts*1000).toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit',year:'2-digit'}):''}</div></div>`).join('');
+  } else if(q.length===2){
+    html+='<div class="muted wa-sec">💬 לחיפוש בתוכן ההודעות צריך לפחות 3 תווים</div>';
+  } else if(q.length>=2 && mh && mh.q===q && mh.err){
+    html+='<div class="muted wa-sec">💬 החיפוש בתוכן ההודעות לא הסתיים — נסה מילה אחרת, או חפש בתוך השיחה</div>';
   } else if(q.length>=2 && mh && mh.q===q){
     html+='<div class="muted wa-sec">💬 לא נמצא בתוכן ההודעות</div>';
   } else if(q.length>=2){
@@ -7571,15 +7575,28 @@ function waHl(txt,q){
   const esc=w=>escW(w).split('').map(ch=>ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join(',?');   // 5800 מוצא גם 5,800
   return h.replace(new RegExp('('+toks.map(esc).join('|')+')','ig'),'<mark>$1</mark>');
 }
+// חיפוש בתוכן כל ההודעות כבד על המאגר (31/12/2026: כמה במקביל הפילו את GreenOS) —
+// אחד בכל רגע; מה שהוקלד בינתיים רץ אחריו, ורק הנוסח האחרון.
+let _waMsgBusy=false;
+async function waMsgSearchRun(q,tries){
+  if(_waMsgBusy) return;
+  _waMsgBusy=true; let hit=null, again=false;
+  try{ const r=await api('/api/admin/wa/msg-search?q='+encodeURIComponent(q),{},20000); hit={q, rows:r.results||[]}; }
+  catch(e){ if(e&&e.status===429&&(tries||0)<6) again=true; else hit={q, rows:[], err:true}; }
+  _waMsgBusy=false;
+  const cur=(S.waSearch||'').trim();
+  if(cur!==q){ if(cur.length>=3) waMsgSearchRun(cur); return; }
+  if(again){ setTimeout(()=>{ if((S.waSearch||'').trim()===q) waMsgSearchRun(q,(tries||0)+1); },3000); return; }
+  S.waMsgHits=hit;
+  const pane=document.getElementById('waListPane'); if(pane) pane.innerHTML=waListHTML(waFiltered());
+}
 let _waSrvTimer=null;
 function waServerSearch(){
   const q=(S.waSearch||'').trim();
   clearTimeout(_waSrvTimer);
   if(q.length<2){ S.waSrvResults=null; S.waMsgHits=null; return; }
   _waSrvTimer=setTimeout(async()=>{
-    api('/api/admin/wa/msg-search?q='+encodeURIComponent(q),{},20000).then(r=>{
-      if((S.waSearch||'').trim()!==q) return; S.waMsgHits={q, rows:r.results||[]};
-      const pane=document.getElementById('waListPane'); if(pane) pane.innerHTML=waListHTML(waFiltered()); }).catch(()=>{});
+    if(q.length>=3) waMsgSearchRun(q);
     try{ const r=await api('/api/admin/wa/search?q='+encodeURIComponent(q));
          if((S.waSearch||'').trim()===q){
            S.waSrvResults={q, rows:r.conversations||[]};
