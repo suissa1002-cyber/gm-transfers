@@ -186,15 +186,22 @@ def _asset_urls(ids: list) -> dict:
 
 # ───────────────────────── תמונות ─────────────────────────
 def shrink(raw: bytes, px=_DB_IMG_PX, quality=82) -> bytes:
-    from PIL import Image, ImageOps
+    from PIL import Image
     try:
         import pillow_heif
         pillow_heif.register_heif_opener()
     except Exception:  # noqa: BLE001
         pass
     im = Image.open(io.BytesIO(raw))
+    # ⚠️ לא ImageOps.exif_transpose: הוא כותב מחדש את כל ה-EXIF, ו-34 צילומים עם ערך 0/0 נפלו ב-ZeroDivisionError
+    try:
+        turn = {2: [0], 3: [3], 4: [1], 5: [5], 6: [4], 7: [6], 8: [2]}.get(im.getexif().get(0x0112), [])
+    except Exception:  # noqa: BLE001
+        turn = []
     im.draft("RGB", (px, px))          # JPEG: פענוח מוקטן — חוסך זיכרון בצילומי 12MP
-    im = ImageOps.exif_transpose(im).convert("RGB")
+    im = im.convert("RGB")
+    for t in turn:
+        im = im.transpose(t)
     im.thumbnail((px, px))
     b = io.BytesIO()
     im.save(b, "JPEG", quality=quality, optimize=True)

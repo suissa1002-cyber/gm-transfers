@@ -131,6 +131,14 @@ for _ in range(2):
     try: S.r2_put("checks/x", b"z" * 11); check("תקרת 8GB", False)
     except RuntimeError: pass
 check("תקרת R2: נעצר, והתראה אחת בלבד", len(R2) == n and len(sent) == 1, sent)
+from PIL import ImageOps
+_b = Image.effect_noise((60, 40), 90).convert("RGB")
+def _o(o):
+    e = Image.Exif(); e[0x0112] = o; b = io.BytesIO(); _b.save(b, "JPEG", exif=e, quality=95); return b.getvalue()
+def _same(o):
+    a = Image.open(io.BytesIO(S.shrink(_o(o), quality=95))); b = ImageOps.exif_transpose(Image.open(io.BytesIO(_o(o)))).convert("RGB")
+    return a.size == b.size and sum(abs(x - y) for p, q in zip(a.getdata(), b.getdata()) for x, y in zip(p, q)) / (a.size[0] * a.size[1] * 3) < 12
+check("כיוון צילום: זהה לספרייה בכל 8 המצבים", all(_same(o) for o in range(1, 9)), [o for o in range(1, 9) if not _same(o)])
 # חתימת R2 מול הדוגמה הרשמית של AWS (S3 GET Object)
 h = S.sign_v4("GET", "examplebucket.s3.amazonaws.com", "/test.txt", hashlib.sha256(b"").hexdigest(), "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "20130524T000000Z", region="us-east-1", extra={"range": "bytes=0-9"})
 check("חתימה תואמת לדוגמה הרשמית", h["Authorization"].endswith("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), h)
