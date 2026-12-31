@@ -14849,15 +14849,10 @@ async function loadHomeSchedNext(week){
 async function loadHomeChecks(){
   if(S.homeChecksAt && Date.now()-S.homeChecksAt<300000) return;   // cache 5 דק'
   S.homeChecksAt=Date.now();
-  const query='query { boards(ids: [1689501530]) { items_page(limit: 500) { items { id name group { id title } column_values(ids: ["date__1","dropdown_mm0gxfbd","numbers__1","dropdown__1","text7__1"]) { id text } } } } }';
   try{
-    const r=await api('/api/checks/gql',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})});
-    const items=((((r.data||{}).boards||[])[0]||{}).items_page||{}).items||[];
-    S.homeChecks=items.map(it=>{ const cols={}; (it.column_values||[]).forEach(c=>cols[c.id]=c.text);
-      return {id:it.id, payee:cols.dropdown_mm0gxfbd||'', checkNum:it.name||'',  // dropdown_mm0gxfbd = "למי" (נמען)
-              amount:parseFloat(cols.numbers__1)||0,
-              valueDate:(cols.date__1||'').slice(0,10),                          // date__1 = תאריך ערך
-              bank:cols.dropdown__1||'', status:(it.group||{}).title||''}; });
+    const r=await api('/api/checks/list');   // כל הצ'קים (קודם נטענו רק 500 הראשונים), בלי בוטלו
+    S.homeChecks=(r.checks||[]).filter(c=>c.group!=='group_mkzhynwd').map(c=>({id:c.id, payee:c.supplier, checkNum:c.number,
+      amount:c.amount, valueDate:c.due, bank:c.bank, status:c.group_title}));
     if(S.view==='home') renderHome();
   }catch(e){ S.homeChecksAt=0; }   // כשל → ננסה שוב בפעם הבאה
 }

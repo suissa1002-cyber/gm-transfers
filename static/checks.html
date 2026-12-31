@@ -1507,7 +1507,7 @@
     <!-- Loading Screen -->
     <div class="loading-screen" id="loadingScreen">
         <div class="loading-spinner"></div>
-        <div class="loading-text">טוען נתונים ממאנדיי...</div>
+        <div class="loading-text">טוען נתונים...</div>
         <div class="loading-subtext">מתחבר לבורד צ'קים</div>
     </div>
 
@@ -1528,7 +1528,7 @@
             <div class="header-actions">
                 <div class="live-indicator">
                     <span class="live-dot"></span>
-                    <span>מחובר למאנדיי</span>
+                    <span id="ckSource">מחובר</span>
                 </div>
                 <button class="add-check-btn" onclick="openAddCheckModal()">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1542,7 +1542,7 @@
                     </svg>
                     רענן
                 </button>
-                <a href="https://green-mobile.monday.com/boards/1689501530" target="_blank" class="monday-btn">
+                <a href="https://green-mobile.monday.com/boards/1689501530" target="_blank" class="monday-btn" id="mondayBtn" style="display:none">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                     </svg>
@@ -1758,7 +1758,7 @@
     <div class="add-check-modal" id="addCheckModal" onclick="closeAddCheckModal(event)">
         <div class="add-check-modal-content">
             <div class="add-check-modal-header">
-                <h3>➕ הוספת צ'ק חדש</h3>
+                <h3 id="addCheckTitle">➕ הוספת צ'ק חדש</h3>
                 <button class="add-check-modal-close" onclick="closeAddCheckModal()">&times;</button>
             </div>
             <div class="add-check-modal-body">
@@ -1822,8 +1822,11 @@
                             <img id="imagePreview" class="image-preview" style="display:none;">
                         </div>
                     </div>
+                    <div class="form-row" id="ckCancelRow" style="display:none">
+                        <button type="button" class="cancel-btn" id="ckCancelBtn" style="width:100%" onclick="toggleCheckCancelled()"></button>
+                    </div>
                     <div class="form-actions">
-                        <button type="button" class="cancel-btn" onclick="closeAddCheckModal()">ביטול</button>
+                        <button type="button" class="cancel-btn" onclick="closeAddCheckModal()">סגירה</button>
                         <button type="button" class="submit-btn" onclick="submitNewCheck()" id="submitCheckBtn">
                             <span class="btn-text">הוסף צ'ק</span>
                             <span class="btn-loading" style="display:none;">שומר...</span>
@@ -1837,8 +1840,7 @@
     <script>
         // API Configuration
         // הטוקן הוסר — הדף עובד דרך proxy מאובטח בצד השרת
-        const BOARD_ID = '1689501530';
-        const API_URL = '/api/checks/gql';
+        let ckMode = 'monday';     // מי מקור הנתונים — השרת קובע (checks_store)
 
         // Supplier colors
         const supplierColors = {
@@ -1925,125 +1927,35 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                 if(k) localStorage.setItem('tr_checks_key',k); }
             return k;
         }
-        async function fetchFromMonday(query, _retry) {
+        // כל הקריאות לשרת הצ'קים. מקור הנתונים (Monday / GreenOS) נקבע בשרת, לא כאן.
+        async function ckApi(path, opts, _retry) {
             gmKey(false);
-            const response = await fetch(API_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...gmAuthH(),
-                    'X-Checks-Key': localStorage.getItem('tr_checks_key')||'',
-                    'API-Version': '2024-10'
-                },
-                body: JSON.stringify({ query })
-            });
-            if (response.status === 401 && !_retry) {
+            const r = await fetch('/api/checks/' + path, {...(opts||{}), headers: {...gmAuthH(),
+                'X-Checks-Key': localStorage.getItem('tr_checks_key')||''}});
+            if (r.status === 401 && !_retry) {
                 localStorage.removeItem('tr_checks_key');
                 gmKey(true);
-                return fetchFromMonday(query, true);
+                return ckApi(path, opts, true);
             }
-            
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            
-            return await response.json();
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(j.detail || ('שגיאת שרת ' + r.status));
+            return j;
         }
 
-        // Extract asset ID from Monday protected URL
-        function extractAssetId(url) {
-            if (!url) return null;
-            const match = url.match(/resources\/(\d+)\//);
-            return match ? match[1] : null;
-        }
-
-        // Get public URL for an asset
-        async function getPublicUrl(assetId) {
-            if (!assetId) return null;
-            try {
-                const query = `query { assets(ids: [${assetId}]) { public_url } }`;
-                const result = await fetchFromMonday(query);
-                if (result.data && result.data.assets && result.data.assets[0]) {
-                    return result.data.assets[0].public_url;
-                }
-            } catch(e) {
-                console.error('Error getting public URL:', e);
-            }
-            return null;
-        }
-
-        // Load all checks from Monday.com
+        // Load all checks
         async function loadData() {
             const refreshBtn = document.getElementById('refreshBtn');
             refreshBtn.classList.add('loading');
             
             try {
                 const dateRange = getDateRange();
-                let allItems = [];
-                let cursor = null;
-                
-                // Fetch all pages
-                do {
-                    const cursorParam = cursor ? `cursor: "${cursor}"` : '';
-                    const query = `query {
-                        boards(ids: [${BOARD_ID}]) {
-                            items_page(limit: 500 ${cursorParam ? ', ' + cursorParam : ''}) {
-                                cursor
-                                items {
-                                    id
-                                    name
-                                    group {
-                                        id
-                                        title
-                                    }
-                                    column_values(ids: ["status", "dropdown_mm0gxfbd", "numbers__1", "date__1", "files__1", "text7__1", "dropdown__1"]) {
-                                        id
-                                        text
-                                    }
-                                }
-                            }
-                        }
-                    }`;
-                    
-                    const result = await fetchFromMonday(query);
-                    
-                    if (result.errors) {
-                        throw new Error(result.errors[0].message);
-                    }
-                    
-                    const itemsPage = result.data.boards[0].items_page;
-                    allItems = allItems.concat(itemsPage.items);
-                    cursor = itemsPage.cursor;
-                    
-                } while (cursor);
-                
-                // Process items
-                allChecksFull = allItems
-                    .map(item => {
-                        const cols = {};
-                        
-                        item.column_values.forEach(col => {
-                            cols[col.id] = col.text;
-                        });
-                        
-                        const amount = parseFloat(cols.numbers__1) || 0;
-                        const dueDate = cols.date__1 || '';
-                        
-                        // File URL is directly in text field
-                        const fileUrl = cols.files__1 || null;
-                        
-                        return {
-                            id: item.id,
-                            name: item.name,
-                            status: cols.dropdown_mm0gxfbd || cols.status || '',
-                            numbers__1: amount,
-                            date__1: dueDate,
-                            files__1: fileUrl,
-                            notes: cols.text7__1 || '',
-                            bank: cols.dropdown__1 || '',
-                            group: item.group.id
-                        };
-                    })
+                const res = await ckApi('list');
+                ckMode = res.mode;
+                document.getElementById('ckSource').textContent = ckMode === 'greenos' ? 'נשמר ב-GreenOS' : 'מחובר ל-Monday';
+                document.getElementById('mondayBtn').style.display = ckMode === 'greenos' ? 'none' : '';
+                allChecksFull = res.checks
+                    .map(c => ({ id: c.id, name: c.number, status: c.supplier, numbers__1: c.amount, date__1: c.due,
+                                 files__1: c.image || null, notes: c.notes, bank: c.bank, group: c.group, entry: c.entry }))
                     .filter(check => !!check.date__1);
                 // ⚠️ המסך: עתידיים + 3 חודשים אחורה. הדוח משתמש ב-allChecksFull, אחרת
                 // דוח מ-1/1 היה מפספס בשקט את כל מה שנפרע לפני 3 חודשים.
@@ -2230,7 +2142,7 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                     <td>${ckEsc(c.bank)}</td><td>${CK_STATE_HE[ckState(c)]}</td><td>${ckEsc(c.notes)}</td></tr>`).join('')}</tbody>
                   <tfoot><tr><td colspan="${sup?3:4}">סה"כ ${rows.length} צ'קים</td><td class="n">₪${formatNumber(sum(rows))}</td><td colspan="3"></td></tr></tfoot>
                 </table>` : '<p style="padding:30px;text-align:center;color:#666">לא נמצאו צ\'קים בטווח שנבחר.</p>'}
-                <div class="foot">המקור: לוח הצ'קים במאנדיי · נשלף ${gen}</div>
+                <div class="foot">המקור: ניהול צ'קים, GreenOS · נשלף ${gen}</div>
               </div>`;
             document.body.appendChild(r);
         }
@@ -2239,12 +2151,12 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
 
         // צילום מוקטן דרך GreenOS (~200KB במקום ~2.8MB) עם מגבלת זמן — לעולם לא נתקע.
         async function ckImgUrl(fileUrl, timeoutMs, rot){
-            const id = extractAssetId(fileUrl);
+            const id = fileUrl;
             if (!id) return null;
             const ctl = new AbortController();
             const tm = setTimeout(() => ctl.abort(), timeoutMs || 45000);
             try {
-                const r = await fetch(API_URL.replace(/\/gql$/, '/img/') + id + (rot ? '?rot=1' : ''), {
+                const r = await fetch('/api/checks/img/' + id + (rot ? '?rot=1' : ''), {
                     signal: ctl.signal,
                     headers: {...gmAuthH(),
                               'X-Checks-Key': localStorage.getItem('tr_checks_key')||''}});
@@ -2598,7 +2510,37 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
         // Add Check Modal functions
         let existingSuppliers = [];
 
+        let ckEditing = null;      // הצ'ק שבעריכה, או null בהוספה
+        let ckClientId = '';       // מזהה לטופס — לחיצה כפולה לא יוצרת שני צ'קים
+        function ckFormMode(c){
+            ckEditing = c || null;
+            ckClientId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+            document.getElementById('addCheckTitle').textContent = c ? `✏️ עריכת צ'ק #${c.name}` : "➕ הוספת צ'ק חדש";
+            document.querySelector('#submitCheckBtn .btn-text').textContent = c ? 'שמור שינויים' : "הוסף צ'ק";
+            document.getElementById('scanBox').style.display = c ? 'none' : '';
+            document.getElementById('ckCancelRow').style.display = c ? '' : 'none';
+            if (c) document.getElementById('ckCancelBtn').textContent = c.group === 'group_mkzhynwd' ? "↩️ החזר צ'ק שבוטל" : "🚫 סמן כבוטל";
+        }
+        function openEditCheck(id){
+            const c = allChecksFull.find(x => String(x.id) === String(id));
+            if (!c) return;
+            openAddCheckModal();
+            ckFormMode(c);
+            const set = (k, v) => { document.getElementById(k).value = v == null ? '' : v; };
+            set('addCheckEntryDate', c.entry); set('addCheckNumber', c.name); set('addCheckSupplier', c.status);
+            set('addCheckAmount', c.numbers__1); set('addCheckDueDate', c.date__1); set('addCheckBank', c.bank); set('addCheckNotes', c.notes);
+        }
+        async function toggleCheckCancelled(){
+            const c = ckEditing; if (!c) return;
+            const back = c.group === 'group_mkzhynwd';
+            if (!confirm(back ? `להחזיר את צ'ק #${c.name} לרשימה?` : `לסמן את צ'ק #${c.name} כבוטל?`)) return;
+            const fd = new FormData(); fd.append('cancelled', back ? '0' : '1');
+            try { await ckApi('edit/' + encodeURIComponent(c.id), {method: 'POST', body: fd}); closeAddCheckModal(); loadData(); }
+            catch (e) { alert('❌ ' + e.message); }
+        }
+
         function openAddCheckModal() {
+            ckFormMode(null);
             const modal = document.getElementById('addCheckModal');
             // Set today's date as entry date
             const today = new Date().toISOString().split('T')[0];
@@ -2646,7 +2588,7 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
             existingSuppliers.sort((a, b) => a.localeCompare(b, 'he'));
             
             const datalist = document.getElementById('suppliersList');
-            datalist.innerHTML = existingSuppliers.map(s => `<option value="${s}">`).join('');
+            datalist.innerHTML = existingSuppliers.map(s => `<option value="${ckEsc(s)}">`).join('');
         }
 
         function checkSupplierExists() {
@@ -2790,53 +2732,20 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
             submitBtn.querySelector('.btn-loading').style.display = 'inline';
 
             try {
-                // Create item name (check number)
-                const itemName = checkNumber;
-                const entryDate = document.getElementById('addCheckEntryDate').value;
-
-                // Build column values with correct format for Monday.com
-                const columnValues = {
-                    "dropdown_mm0gxfbd": { "labels": [supplier] },
-                    "numbers__1": parseFloat(amount).toString(),
-                    "date__1": { "date": dueDate },
-                    "date4": { "date": entryDate },
-                    "dropdown__1": { "labels": [bank] }
-                };
-
-                if (notes) {
-                    columnValues["text7__1"] = notes;
+                const fd = new FormData();
+                fd.append('number', checkNumber); fd.append('supplier', supplier); fd.append('amount', amount);
+                fd.append('due', dueDate); fd.append('notes', notes);
+                if (bank) fd.append('bank', bank);
+                fd.append('entry', document.getElementById('addCheckEntryDate').value);
+                if (imageFile) fd.append('file', imageFile, imageFile.name || 'check.jpg');
+                if (ckEditing) {
+                    await ckApi('edit/' + encodeURIComponent(ckEditing.id), {method: 'POST', body: fd});
+                    closeAddCheckModal();
+                    loadData();
+                    return;
                 }
-
-                // Create item in Monday.com
-                const mutation = `mutation {
-                    create_item(
-                        board_id: ${BOARD_ID},
-                        group_id: "topics",
-                        item_name: "${itemName}",
-                        column_values: ${JSON.stringify(JSON.stringify(columnValues))},
-                        create_labels_if_missing: true
-                    ) {
-                        id
-                    }
-                }`;
-
-                const result = await fetchFromMonday(mutation);
-
-                if (result.errors) {
-                    throw new Error(result.errors[0].message);
-                }
-
-                const newItemId = result.data.create_item.id;
-
-                // If there's an image, upload it - must succeed
-                if (imageFile) {
-                    const uploadResult = await uploadFileToMonday(newItemId, imageFile);
-                    if (!uploadResult || uploadResult.errors) {
-                        // Delete the created item since image failed
-                        await fetchFromMonday(`mutation { delete_item(item_id: ${newItemId}) { id } }`);
-                        throw new Error('העלאת התמונה נכשלה - הצק לא נוסף');
-                    }
-                }
+                fd.append('client_id', ckClientId);
+                await ckApi('add', {method: 'POST', body: fd});
 
                 // לימוד: השם שנכתב על הצ'ק → הספק שנשמר בפועל (לסריקות הבאות)
                 if(_lastScan && _lastScan.payee){
@@ -2862,36 +2771,6 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                 submitBtn.disabled = false;
                 submitBtn.querySelector('.btn-text').style.display = 'inline';
                 submitBtn.querySelector('.btn-loading').style.display = 'none';
-            }
-        }
-
-        async function uploadFileToMonday(itemId, file) {
-            try {
-                // העלאה דרך שרת GreenOS — הטוקן של מאנדיי בצד השרת בלבד
-                // (אחרי המיגרציה אין יותר API_TOKEN בקליינט; הוורקר הישן קיבל token=undefined)
-                const formData = new FormData();
-                formData.append('item_id', itemId);
-                formData.append('column_id', 'files__1');
-                formData.append('file', file, file.name);
-
-                const response = await fetch('/api/checks/upload', {
-                    method: 'POST',
-                    headers: {
-                        ...gmAuthH(),
-                        'X-Checks-Key': localStorage.getItem('tr_checks_key')||''
-                    },
-                    body: formData
-                });
-
-                const result = await response.json().catch(() => ({ errors: [{ message: 'HTTP '+response.status }] }));
-                if (!response.ok || result.errors) {
-                    console.error('File upload error:', result.errors || response.status);
-                    return { errors: result.errors || [{ message: 'HTTP '+response.status }] };
-                }
-                return result;
-            } catch (error) {
-                console.error('File upload failed:', error);
-                return { errors: [{ message: error.message }] };
             }
         }
 
@@ -2969,7 +2848,7 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                                     </svg>
                                 </div>
                                 <div class="check-number-wrapper">
-                                    <span class="check-num-text">צ'ק #${check.name}</span>
+                                    <span class="check-num-text">צ'ק #${ckEsc(check.name)}</span>
                                     ${bankLogo}
                                 </div>
                             </div>
@@ -2978,16 +2857,16 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                         <div class="check-card-body">
                             <div class="check-info">
                                 <span class="check-info-label">ספק</span>
-                                <span class="supplier-badge" style="background: ${supplierColor}20; color: ${supplierColor}">${check.status || 'לא צוין'}</span>
+                                <span class="supplier-badge" style="background: ${supplierColor}20; color: ${supplierColor}">${ckEsc(check.status) || 'לא צוין'}</span>
                             </div>
                             <div class="check-info">
                                 <span class="check-info-label">תאריך פרעון</span>
                                 <span class="check-info-value">${formatDate(check.date__1)}</span>
                             </div>
-                            ${check.notes ? `<div class="check-info"><span class="check-info-label">הערות</span><span class="check-info-value">${check.notes}</span></div>` : ''}
+                            ${check.notes ? `<div class="check-info"><span class="check-info-label">הערות</span><span class="check-info-value">${ckEsc(check.notes)}</span></div>` : ''}
                             ${hasImage ? `
                             <div class="check-info">
-                                <button class="view-image-btn" onclick="openImageModal('${check.files__1}', '${check.name}', '₪${formatNumber(check.numbers__1)}')">
+                                <button class="view-image-btn" onclick="viewCheckImage('${check.id}')">
                                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                     </svg>
@@ -2996,6 +2875,7 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
                             </div>` : ''}
                             <div class="check-info">
                                 <button class="view-image-btn" onclick="printCheck('${check.id}')">🖨️ הדפס צ'ק</button>
+                                ${ckMode === 'greenos' ? `<button class="view-image-btn" onclick="openEditCheck('${check.id}')">✏️ עריכה</button>` : ''}
                                 <button class="view-image-btn ckq-btn" data-ckq="${check.id}" onclick="ckQueueToggle('${check.id}', this)">${ckQueueHas(check.id) ? '✓ בתור הדפסה' : '➕ לתור הדפסה'}</button>
                             </div>
                         </div>
@@ -3158,7 +3038,10 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
         }
 
         // Image modal
-        async function openImageModal(protectedUrl, checkName, amount) {
+        let _imgSeq = 0;
+        function viewCheckImage(id){ const c = allChecks.find(x => String(x.id) === String(id));
+            if (c && c.files__1) openImageModal(c.files__1, c.name, '₪' + formatNumber(c.numbers__1)); }
+        async function openImageModal(imgId, checkName, amount) {
             const modal = document.getElementById('imageModal');
             const img = document.getElementById('modalImage');
             const info = document.getElementById('modalInfo');
@@ -3166,20 +3049,16 @@ function gmAuthH(h){ h=h||{}; const k=localStorage.getItem('tr_admin_key')||'';
             // Show loading state
             modal.classList.add('active');
             img.src = '';
-            info.innerHTML = `<strong>צ'ק #${checkName}</strong> - ${amount}<br><small>טוען תמונה...</small>`;
+            info.innerHTML = `<strong>צ'ק #${ckEsc(checkName)}</strong> - ${amount}<br><small>טוען תמונה...</small>`;
             
-            // Get public URL
-            const assetId = extractAssetId(protectedUrl);
-            if (assetId) {
-                const publicUrl = await getPublicUrl(assetId);
-                if (publicUrl) {
-                    img.src = publicUrl;
-                    info.innerHTML = `<strong>צ'ק #${checkName}</strong> - ${amount}`;
-                } else {
-                    info.innerHTML = `<strong>צ'ק #${checkName}</strong> - ${amount}<br><small style="color:#ef4444">לא ניתן לטעון תמונה</small>`;
-                }
+            const seq = ++_imgSeq;
+            const url = await ckImgUrl(imgId);
+            if (seq !== _imgSeq) return;      // נפתח בינתיים צ'ק אחר
+            if (url) {
+                img.src = url;
+                info.innerHTML = `<strong>צ'ק #${ckEsc(checkName)}</strong> - ${amount}`;
             } else {
-                info.innerHTML = `<strong>צ'ק #${checkName}</strong> - ${amount}<br><small style="color:#ef4444">לא ניתן לטעון תמונה</small>`;
+                info.innerHTML = `<strong>צ'ק #${ckEsc(checkName)}</strong> - ${amount}<br><small style="color:#ef4444">לא ניתן לטעון תמונה</small>`;
             }
         }
 

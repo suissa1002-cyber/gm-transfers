@@ -821,6 +821,14 @@ def _greenday_sync_job():
         logger.warning("greenday sync failed: %s", e)
 
 
+def _checks_store_job():
+    try:
+        import checks_store
+        checks_store.tick()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("checks store job failed: %s", e)
+
+
 def _greenday_full_job():
     try:
         import greenday
@@ -988,6 +996,7 @@ def register_recurring_jobs():
     # 🟩 GreenDay · לוח מוצרים ← Monday: קבוצות פעילות כל 5 דק', הלוח המלא כל 6 שעות (מכסת API!)
     scheduler.add_job(_greenday_sync_job, "interval", minutes=5, id="greenday_sync",
                       max_instances=1, coalesce=True)
+    scheduler.add_job(_checks_store_job, "interval", minutes=2, id="checks_store", max_instances=1, coalesce=True)
     scheduler.add_job(_greenday_reminders_job, "interval", minutes=15, id="greenday_reminders",
                       max_instances=1, coalesce=True)
     scheduler.add_job(_invoice_recheck_job, "interval", hours=1, id="invoice_recheck",
@@ -9464,6 +9473,94 @@ def checks_page():
     raise HTTPException(404)
 
 
+# ── צ'קים: אותו מסך, מקור נתונים לפי מתג אחד (checks_store.mode) ──
+def _checks_call(fn, *a, **k):
+    import checks_store as cks
+    try:
+        return fn(*a, **k)
+    except cks.BadCheck as e:
+        raise HTTPException(400, str(e))
+    except KeyError:
+        raise HTTPException(404, "הצ'ק לא נמצא")
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        logger.warning("checks: %s", e)
+        raise HTTPException(502, str(e)[:200])
+
+
+@app.get("/api/checks/list")
+def checks_list(x_admin_key: Optional[str] = Header(None), x_checks_key: Optional[str] = Header(None)):
+    _checks_auth(x_admin_key, x_checks_key)
+    import checks_store as cks
+    return _checks_call(cks.list_checks)
+
+
+async def _checks_form(request: Request):
+    """multipart → (שדות, צילום). הצילום אופציונלי."""
+    form = await request.form()
+    up = form.get("file")
+    image = None
+    if up is not None and hasattr(up, "read"):
+        data = await up.read()
+        if len(data) > _CHAT_MAX_FILE:
+            raise HTTPException(400, "הצילום גדול מדי")
+        if data:
+            image = (data, (getattr(up, "filename", None) or "check.jpg")[:120],
+                     getattr(up, "content_type", None) or "image/jpeg")
+    return {k: str(v) for k, v in form.items() if k != "file"}, image
+
+
+@app.post("/api/checks/add")
+async def checks_add(request: Request, x_admin_key: Optional[str] = Header(None),
+                     x_checks_key: Optional[str] = Header(None)):
+    by = _checks_auth(x_admin_key, x_checks_key)
+    import checks_store as cks
+    from starlette.concurrency import run_in_threadpool
+    f, image = await _checks_form(request)
+    return await run_in_threadpool(_checks_call, cks.add, f, by, image, f.get("client_id") or "")
+
+
+@app.post("/api/checks/edit/{check_id}")
+async def checks_edit(check_id: str, request: Request, x_admin_key: Optional[str] = Header(None),
+                      x_checks_key: Optional[str] = Header(None)):
+    by = _checks_auth(x_admin_key, x_checks_key)
+    import checks_store as cks
+    from starlette.concurrency import run_in_threadpool
+    f, image = await _checks_form(request)
+    fields = {k: f[k] for k in ("number", "supplier", "bank", "amount", "due", "entry", "notes") if k in f}
+    if "cancelled" in f:
+        fields["cancelled"] = f["cancelled"] == "1"
+    return await run_in_threadpool(_checks_call, cks.edit, check_id, fields, by, image)
+
+
+@app.get("/api/checks/store/status")
+def checks_store_status(verify: int = 0, x_admin_key: Optional[str] = Header(None)):
+    _require_admin(x_admin_key)
+    import checks_store as cks
+    return _checks_call(cks.verify if verify else cks.status)
+
+
+class ChecksStoreBody(BaseModel):
+    import_level: Optional[str] = None   # off | items | full
+    mirror: Optional[str] = None         # on | off
+    mode: Optional[str] = None           # monday | greenos
+
+
+@app.post("/api/checks/store")
+def checks_store_set(body: ChecksStoreBody, x_admin_key: Optional[str] = Header(None)):
+    _require_owner(x_admin_key)
+    import checks_store as cks
+    by = _actor_name(x_admin_key, None)
+    if body.import_level in ("off", "items", "full"):
+        db.setting_set("checks_import", body.import_level, by)
+    if body.mirror in ("on", "off"):
+        db.setting_set("checks_mirror", body.mirror, by)
+    if body.mode:
+        _checks_call(cks.switch, body.mode, by)
+    return _checks_call(cks.status)
+
+
 @app.post("/api/checks/gql")
 async def checks_gql(request: Request, x_admin_key: Optional[str] = Header(None),
                      x_checks_key: Optional[str] = Header(None)):
@@ -9481,6 +9578,9 @@ async def checks_gql(request: Request, x_admin_key: Optional[str] = Header(None)
     q = (body or {}).get("query", "")
     if not q:
         raise HTTPException(400, "missing query")
+    import checks_store as cks
+    if cks.mode() == "greenos":   # לשונית ישנה שנשארה פתוחה — לא קוראים ולא כותבים יותר ל-Monday מהמסך
+        return JSONResponse({"errors": [{"message": "המסך התעדכן — רענן/י את הדף"}]})
     import requests as _rq
     r = _rq.post("https://api.monday.com/v2", json={"query": q},
                  headers={"Authorization": os.getenv("MONDAY_API_TOKEN", ""),
@@ -9491,49 +9591,36 @@ async def checks_gql(request: Request, x_admin_key: Optional[str] = Header(None)
 _CK_IMG_CACHE: dict = {}   # asset_id → (bytes, ts) — צילומי צ'ק מוקטנים
 
 
-@app.get("/api/checks/img/{asset_id}")
-def checks_img(asset_id: int, rot: int = 0, x_admin_key: Optional[str] = Header(None),
+@app.get("/api/checks/img/{img_id}")
+def checks_img(img_id: str, rot: int = 0, x_admin_key: Optional[str] = Header(None),
                x_checks_key: Optional[str] = Header(None)):
-    """צילום צ'ק מוקטן להדפסה — דרך השרת.
+    """צילום צ'ק מוקטן (מסך + הדפסה) — דרך השרת, מהמאגר שלנו; אם עוד לא הועתק, מ-Monday.
 
     ⚠️ 13/10/2026: כל צילום הוא תמונת טלפון מלאה (~2.8MB). הורדה ישירה מ-S3 של
     מאנדיי לרשת של אסי לקחה 94 שניות לצ'ק אחד, ותור של 4 צ'קים נתקע על "טוען
-    צילומים". השרת יושב בפרנקפורט ליד ה-S3 (eu-central-1), מוריד מהר, מקטין
-    ל-1400px JPEG ומחזיר ~200KB. מטמון בזיכרון — צילום צ'ק לא משתנה."""
-    checks_pw = os.getenv("CHECKS_PASSWORD", "").strip()
-    admin_ok = _admin_key_ok(x_admin_key)
-    checks_ok = bool(checks_pw) and (x_checks_key or "") == checks_pw
-    if not (admin_ok or checks_ok or _current_user() is not None):
-        raise HTTPException(401, "checks auth required")
+    צילומים". השרת מקטין ל-1400px JPEG ומחזיר ~200KB. מטמון בזיכרון — צילום צ'ק לא משתנה."""
+    _checks_auth(x_admin_key, x_checks_key)
+    if not re.fullmatch(r"\d{1,20}|g[0-9a-f]{32}", img_id):
+        raise HTTPException(404, "הצילום לא נמצא")
     import time as _t
-    ck = (asset_id, 1 if rot else 0)
+    ck = (img_id, 1 if rot else 0)
     hit = _CK_IMG_CACHE.get(ck)
     if hit and _t.time() - hit[1] < 6 * 3600:
         return Response(hit[0], media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
-    import requests as _rq
-    token = os.getenv("MONDAY_API_TOKEN", "")
-    if not token:
-        raise HTTPException(400, "MONDAY_API_TOKEN לא מוגדר")
-    q = {"query": "{ assets(ids: [%d]) { public_url } }" % int(asset_id)}
-    r = _rq.post("https://api.monday.com/v2", json=q,
-                 headers={"Authorization": token, "API-Version": "2024-10"}, timeout=30)
-    url = (((r.json().get("data") or {}).get("assets") or [{}])[0] or {}).get("public_url")
-    if not url:
+    import checks_store as cks
+    raw = cks.image_get(img_id)
+    if not raw and img_id.isdigit():
+        raw = _checks_call(cks.monday_image, img_id)
+    if not raw:
         raise HTTPException(404, "הצילום לא נמצא")
-    raw = _rq.get(url, timeout=60)
-    if not raw.ok:
-        raise HTTPException(502, "הורדת הצילום נכשלה")
-    from PIL import Image, ImageOps
-    import io as _io
-    im = ImageOps.exif_transpose(Image.open(_io.BytesIO(raw.content)))   # צילומי טלפון — לסובב לפי EXIF
-    im = im.convert("RGB")
-    im.thumbnail((1400, 1400))
+    data = _checks_call(cks.shrink, raw, 1400)
     if rot:
         # "2 בדף": צילום לאורך מסובב לרוחב — ממלא משבצת רחבה (פי ~2 בגודל)
-        im = im.rotate(90, expand=True)
-    buf = _io.BytesIO()
-    im.save(buf, "JPEG", quality=82, optimize=True)
-    data = buf.getvalue()
+        from PIL import Image
+        import io as _io
+        buf = _io.BytesIO()
+        Image.open(_io.BytesIO(data)).rotate(90, expand=True).save(buf, "JPEG", quality=82, optimize=True)
+        data = buf.getvalue()
     if len(_CK_IMG_CACHE) > 300:
         _CK_IMG_CACHE.clear()
     _CK_IMG_CACHE[ck] = (data, _t.time())
@@ -9810,6 +9897,9 @@ async def checks_upload(request: Request, x_admin_key: Optional[str] = Header(No
     token = os.getenv("MONDAY_API_TOKEN", "")
     if not token:
         raise HTTPException(400, "MONDAY_API_TOKEN לא מוגדר")
+    import checks_store as cks
+    if cks.mode() == "greenos":
+        raise HTTPException(409, "המסך התעדכן — רענן/י את הדף")
     form = await request.form()
     item_id = (form.get("item_id") or "").strip()
     column_id = (form.get("column_id") or "files__1").strip()
