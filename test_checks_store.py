@@ -125,6 +125,12 @@ check("צ'ק לא קיים → 404", c.post("/api/checks/edit/zzz", headers=K, d
 check("יומן שינויים", len(S._rows("SELECT * FROM ck_log WHERE check_id = ?", (nid,))) == 2)
 S.tick(); r = c.post("/api/checks/store", headers=A, json={"mode": "monday"}); n = S.status()["checks"]; S.import_items()
 check("חזרה ל-Monday בלי כפולים", r.status_code == 200 and S.status()["checks"] == n and S._rows("SELECT COUNT(*) AS n FROM ck_check")[0]["n"] == n, r.text)
+os.environ["R2_SECRET_ACCESS_KEY"] = "PASTE_HERE"; check("מפתח שעוד לא הוזן → R2 לא פעיל", not S.r2_ready()); os.environ["R2_SECRET_ACCESS_KEY"] = "s"
+sent = []; main._tg_admin = lambda t, *a, **k: sent.append(t); S.R2_LIMIT = S.r2_used() + 10; n = len(R2)
+for _ in range(2):
+    try: S.r2_put("checks/x", b"z" * 11); check("תקרת 8GB", False)
+    except RuntimeError: pass
+check("תקרת R2: נעצר, והתראה אחת בלבד", len(R2) == n and len(sent) == 1, sent)
 # חתימת R2 מול הדוגמה הרשמית של AWS (S3 GET Object)
 h = S.sign_v4("GET", "examplebucket.s3.amazonaws.com", "/test.txt", hashlib.sha256(b"").hexdigest(), "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "20130524T000000Z", region="us-east-1", extra={"range": "bytes=0-9"})
 check("חתימה תואמת לדוגמה הרשמית", h["Authorization"].endswith("f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), h)

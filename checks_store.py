@@ -473,7 +473,7 @@ def status() -> dict:
                  SUM(LENGTH(data)) AS bytes, SUM(orig_size) AS orig FROM ck_image WHERE active = 1""")[0]
     p = _rows("SELECT COUNT(*) AS n FROM ck_check WHERE mirror = 'pending'")[0]["n"]
     return {"mode": mode(), "import": import_level(), "mirror": mirror_on(), "checks": n, "mirror_pending": p,
-            "images": {k: int(v or 0) for k, v in i.items()}, "r2_ready": r2_ready(),
+            "images": {k: int(v or 0) for k, v in i.items()}, "r2_ready": r2_ready(), "r2_used": r2_used(),
             "items_at": db.setting_get("checks_items_at"), "r2_backup_at": db.setting_get("checks_r2_backup_at"),
             "last_error": db.setting_get("checks_last_error") or ""}
 
@@ -541,7 +541,29 @@ def _r2_cfg():
 
 
 def r2_ready() -> bool:
-    return all(_r2_cfg())
+    return all(v and not v.startswith("PASTE") for v in _r2_cfg())   # PASTE… = עוד לא הוזן מפתח
+
+
+# עד 10GB ב-R2 זה חינם, והכרטיס בחשבון פרטי → עוצרים לפני, ומתריעים (אסי, 31/12/2026)
+R2_LIMIT = 8_000_000_000
+
+
+def r2_used() -> int:
+    n = _rows("SELECT COALESCE(SUM(orig_size), 0) AS n FROM ck_image WHERE r2_key IS NOT NULL")[0]["n"]
+    return int(n or 0) + int(db.setting_get("checks_r2_daily_bytes") or 0)
+
+
+def _r2_guard(size: int):
+    if r2_used() + size <= R2_LIMIT:
+        return
+    if db.setting_get("checks_r2_full_alert") != today_il():
+        db.setting_set("checks_r2_full_alert", today_il(), "checks")
+        try:
+            import main
+            main._tg_admin("🧾 גיבוי הצ'קים ב-Cloudflare הגיע ל-8 ג'יגה ונעצר, כדי לא להגיע לחיוב. הצ'קים עצמם ממשיכים להישמר ב-GreenOS.")
+        except Exception as e:  # noqa: BLE001
+            logger.warning("checks r2 alert failed: %s", e)
+    raise RuntimeError("R2: הגענו ל-8GB — ההעלאה נעצרה")
 
 
 def sign_v4(method, host, path, payload_sha, key_id, secret, amz_date, region="auto", service="s3", extra=None) -> dict:
@@ -563,6 +585,7 @@ def r2_put(key: str, data: bytes, mime="application/octet-stream"):
     acc, kid, sec, bucket = _r2_cfg()
     if not r2_ready():
         raise RuntimeError("R2 לא מוגדר")
+    _r2_guard(len(data))
     host, path = f"{acc}.r2.cloudflarestorage.com", f"/{bucket}/{key}"
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     h = sign_v4("PUT", host, path, hashlib.sha256(data).hexdigest(), kid, sec, now)
@@ -608,7 +631,9 @@ def backup_r2() -> str:
             "images": _rows("SELECT id, check_id, pos, name, mime, orig_size, orig_sha, r2_key, active, created_at FROM ck_image"),
             "log": _rows("SELECT * FROM ck_log")}
     key = f"checks/daily/{today_il()}.json"
-    r2_put(key, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json")
+    body = json.dumps(data, ensure_ascii=False, default=str).encode()
+    r2_put(key, body, "application/json")
+    db.setting_set("checks_r2_daily_bytes", int(db.setting_get("checks_r2_daily_bytes") or 0) + len(body), "checks")
     db.setting_set("checks_r2_backup_at", db.now_iso(), "checks")
     return key
 
