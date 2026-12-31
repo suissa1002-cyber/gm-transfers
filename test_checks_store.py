@@ -87,6 +87,16 @@ BOARD.update(keep)
 
 DOWN[0] = True; r = c.get("/api/checks/list", headers=K).json(); check("Monday לא זמין → המסך נטען מהעותק, עם השעה", len(r["checks"]) == 5 and r["as_of"] and r["checks"][0]["image"], r)
 check("Monday לא זמין → הוספה נדחית ולא הולכת לאיבוד בשקט", c.post("/api/checks/add", headers=K, data={"number": "1", "supplier": "a", "amount": "1", "due": "2099-01-01"}).status_code == 502); DOWN[0] = False
+def _lim(*a, **k): raise S.MondayLimit("מכסה")
+_g0, n = S.gql, len(BOARD); S.gql = _lim; W = {"number": "7001", "supplier": "GSM", "amount": "10", "due": "2099-01-01", "client_id": "w1"}
+r = c.post("/api/checks/add", headers=K, data=W, files={"file": ("w.jpg", jpg("green"), "image/jpeg")}); r2 = c.post("/api/checks/add", headers=K, data=W); wid = r.json().get("id")
+check("מכסה נגמרה → הצ'ק נשמר אצלנו, פעם אחת", r.status_code == 200 and r.json()["waiting"] and r2.json()["id"] == wid, r.text)
+check("ומוצג במסך עם צילום", any(x["id"] == wid and x["image"] for x in c.get("/api/checks/list", headers=K).json()["checks"])); S.mirror_push()
+S.gql = _g0; check("Monday חזר, לפני הכתיבה: עדיין מוצג", any(x["id"] == wid for x in S.list_checks()["checks"])); S.import_items(); check("הייבוא לא מסמן אותו כמחוק", not S._rows("SELECT missing_in_monday m FROM ck_check WHERE id = ?", (wid,))[0]["m"])
+S.mirror_push(); S.import_items(); S.import_images(); L = S.list_checks()["checks"]
+check("נכתב ל-Monday פעם אחת עם צילום, בלי כפול, והשוואה נקייה", len(BOARD) == n + 1 and sum(x["number"] == "7001" for x in L) == 1 and next(x for x in L if x["number"] == "7001")["image"] and S.verify()["ok"], S.verify())
+_b = next(k for k, b in BOARD.items() if b["name"] == "7001"); BOARD.pop(_b)
+with db._conn() as _c: _c.cursor().execute("DELETE FROM ck_image WHERE check_id = ?", (wid,)); _c.cursor().execute("DELETE FROM ck_check WHERE id = ?", (wid,))
 _g, CALLS = S.gql, []; S.gql = lambda *a, **k: (CALLS.append(1), _g(*a, **k))[1]; r = c.get("/api/checks/list?cached=1", headers=K).json(); check("מסך הבית לא קורא ל-Monday", not CALLS and len(r["checks"]) == 5)
 F = {"number": "2001", "supplier": "המילטון", "amount": "1,234.50", "due": "2099-05-01", "bank": "בנק לאומי", "notes": "x"}
 UP_FAIL[0] = True; n = len(BOARD); r = c.post("/api/checks/add", headers=K, data=F, files={"file": ("a.jpg", jpg(), "image/jpeg")})

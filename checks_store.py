@@ -256,7 +256,9 @@ def list_checks(cached=False) -> dict:
         at = db.setting_get("checks_items_at") or ""
         if not (cached and at):
             try:
-                return {"mode": "monday", "checks": [_public(d, (d["assets"] or [""])[0], d["grp"]) for d in monday_fetch_all()]}
+                live = [_public(d, (d["assets"] or [""])[0], d["grp"]) for d in monday_fetch_all()]
+                wait = {r["id"] for r in _rows("SELECT id FROM ck_check WHERE monday_id IS NULL")}
+                return {"mode": "monday", "checks": live + ([x for x in _stored(lambda d: d["grp"]) if x["id"] in wait] if wait else [])}
             except Exception as e:  # noqa: BLE001 — Monday לא זמין: מציגים את העותק האחרון, ואומרים את זה
                 if not at:
                     raise
@@ -320,22 +322,27 @@ def add(fields: dict, by: str, image=None, client_id="") -> dict:
             small = shrink(image[0])
         except Exception:  # noqa: BLE001
             raise BadCheck("לא הצלחתי לקרוא את הצילום")
+    wait = False
     if mode() == "monday":
-        mid = monday_create({**d, "grp": G_ACTIVE})
-        if image:
+        try:
+            mid = monday_create({**d, "grp": G_ACTIVE})
+        except MondayLimit:      # המכסה היומית נגמרה: שומרים אצלנו, וה-worker יכתוב ל-Monday כשתתחדש
+            wait, mid = True, None
+        if mid and image:
             try:
                 monday_upload(mid, *image)
             except Exception as e:  # noqa: BLE001 — כמו במסך הישן: בלי צילום אין צ'ק
                 logger.warning("checks: upload failed, removing item %s: %s", mid, e)
                 gql("mutation { delete_item(item_id: %d) { id } }" % int(mid))
                 raise RuntimeError("העלאת הצילום נכשלה — הצ'ק לא נוסף")
-        return {"id": mid, "mode": "monday"}
+        if mid:
+            return {"id": mid, "mode": "monday"}
     ensure()
     client_id = client_id[:64] or None
     if client_id:                              # לחיצה כפולה / ניסיון חוזר → אותו צ'ק
         r = _rows("SELECT id FROM ck_check WHERE client_id = ?", (client_id,))
         if r:
-            return {"id": r[0]["id"], "mode": "greenos", "existing": True}
+            return {"id": r[0]["id"], "mode": mode(), "existing": True}
     cid, now = "gc" + uuid.uuid4().hex[:14], db.now_iso()
     with db._conn() as c:
         cur = c.cursor()
@@ -343,11 +350,11 @@ def add(fields: dict, by: str, image=None, client_id="") -> dict:
                              notes, grp, mirror, created_at, created_by, updated_at, updated_by)
                              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""),
                     (cid, client_id, d["number"], d["supplier"], d["bank"], d["amount"], d["due_date"], d["entry_date"],
-                     d["notes"], G_ACTIVE, "pending" if mirror_on() else "", now, by, now, by))
+                     d["notes"], G_ACTIVE, "pending" if wait or mirror_on() else "", now, by, now, by))
         if image:
             _img_insert(cur, "g" + uuid.uuid4().hex, cid, image[1], image[2], image[0], small)
         _log(cur, cid, by, "add", d)
-    return {"id": cid, "mode": "greenos"}
+    return {"id": cid, "mode": mode(), "waiting": wait}
 
 
 def edit(cid: str, fields: dict, by: str, image=None) -> dict:
@@ -394,6 +401,7 @@ def import_items() -> dict:
     ensure()
     items = monday_fetch_all()
     have = {(r["monday_id"] or r["id"]): r for r in _rows("SELECT * FROM ck_check")}
+    pend = {r["id"] for r in _rows("SELECT id FROM ck_check WHERE mirror = 'pending'")}
     if have and len(items) < 0.8 * len(have):
         raise RuntimeError(f"Monday החזיר רק {len(items)} מתוך {len(have)} — לא מעדכן")
     assets = {r["id"] for r in _rows("SELECT id FROM ck_image")}
@@ -409,21 +417,23 @@ def import_items() -> dict:
                                      notes, grp, raw, created_at, created_by, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"""),
                             (d["id"], d["id"]) + tuple(d[k] for k in _FIELDS) + (d["raw"], d["created_at"], "Monday", now))
                 n_new += 1
-            elif h["raw"] != d["raw"] or h["number"] != d["number"] or h["grp"] != d["grp"] or h["missing_in_monday"]:
+            elif h["id"] not in pend and (h["raw"] != d["raw"] or h["number"] != d["number"] or h["grp"] != d["grp"] or h["missing_in_monday"]):
                 cur.execute(db._q("UPDATE ck_check SET %s, raw = ?, missing_in_monday = 0, updated_at = ? WHERE id = ?"
                                   % ", ".join(f"{k} = ?" for k in _FIELDS)),
                             tuple(d[k] for k in _FIELDS) + (d["raw"], now, h["id"]))
                 n_upd += 1
+            if h and h["id"] in pend:      # עוד באמצע כתיבה ל-Monday — לא נוגעים בצילומים שלו
+                continue
             for i, a in enumerate(d["assets"]):
                 if a not in assets:
                     cur.execute(db._q("INSERT INTO ck_image (id, check_id, pos, created_at) VALUES (?,?,?,?)"), (a, h["id"] if h else d["id"], i, now))
                     assets.add(a)
         live, live_assets = {d["id"] for d in items}, {a for d in items for a in d["assets"]}
         for i in have:
-            if i not in live and not have[i]["missing_in_monday"]:
+            if i not in live and have[i]["monday_id"] and not have[i]["missing_in_monday"]:   # בלי monday_id = עוד לא נכתב לשם
                 cur.execute(db._q("UPDATE ck_check SET missing_in_monday = 1, updated_at = ? WHERE id = ?"), (now, have[i]["id"]))
-        for r in _rows("SELECT id FROM ck_image WHERE active = 1"):
-            if r["id"] not in live_assets:
+        for r in _rows("SELECT id, check_id FROM ck_image WHERE active = 1"):
+            if r["id"] not in live_assets and r["check_id"] not in pend:
                 cur.execute(db._q("UPDATE ck_image SET active = 0 WHERE id = ?"), (r["id"],))
     db.setting_set("checks_items_at", now, "checks")
     return {"total": len(items), "new": n_new, "updated": n_upd}
@@ -534,7 +544,7 @@ def switch(to: str, by: str) -> dict:
 
 # ───────────────────────── כתיבה כפולה ל-Monday (תקופת ביטחון) ─────────────────────────
 def mirror_push(limit=20) -> dict:
-    if not mirror_on():
+    if mode() == "greenos" and not mirror_on():
         return {"skipped": True}
     ok = bad = 0
     for r in _rows("SELECT * FROM ck_check WHERE mirror = 'pending' ORDER BY updated_at LIMIT ?", (int(limit),)):
@@ -562,6 +572,8 @@ def mirror_push(limit=20) -> dict:
         except Exception as e:  # noqa: BLE001
             bad += 1
             logger.warning("checks mirror %s failed: %s", r["id"], e)
+            if isinstance(e, MondayLimit):
+                break
             with db._conn() as c:
                 c.cursor().execute(db._q("UPDATE ck_check SET mirror_err = ? WHERE id = ?"), (str(e)[:200], r["id"]))
     return {"ok": ok, "failed": bad}
@@ -696,8 +708,7 @@ def tick():
         run("items", import_items)
     if lvl == "full":
         run("images", import_images)
-    if mode() == "greenos":
-        run("mirror", mirror_push)
+    run("mirror", mirror_push)     # גם במצב monday: צ'קים שנשמרו כשהמכסה היומית נגמרה
     if lvl == "full" or mode() == "greenos":
         run("originals", r2_originals)
         if r2_ready() and (db.setting_get("checks_r2_backup_at") or "")[:10] != today_il():
