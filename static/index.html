@@ -7758,6 +7758,33 @@ function waOrderNewBlank(){
   };
   waOrdAddToggle();   // פותח מיד את חיפוש הקטלוג
 }
+// ── 🛒 הזמנה חדשה ללקוח מתוך הזמנה קיימת (31/12/2026, אסי): אותו טופס, פרטי הלקוח כבר מלאים.
+// ההזמנה המקורית לא משתנה; מוצרים/אופן משלוח/מחיר לא מועתקים — בוחרים מחדש.
+function waOrderFromOrder(){
+  const d=S._wcoD; if(!d) return;
+  const t=v=>String(v||'').trim();
+  // ⚠️ address_2 מחזיק לא פעם את מספר הבית — חייב להצטרף לכתובת
+  const adr=a=>[t(a.address_1),t(a.address_2)].filter(Boolean).join(' ');
+  const b=d.billing||{}, sh=d.shipping||{};
+  const sAddr=adr(sh), bAddr=adr(b);
+  const nm=a=>(t(a.first_name)+' '+t(a.last_name)).trim();
+  const diff=!!sAddr&&(sAddr!==bAddr||t(sh.city)!==t(b.city)||(!!nm(sh)&&nm(sh)!==nm(b)));
+  S.waOrd={
+    base:null, sel:null, qty:1, extras:[], ship:'', shipSame:!diff, blank:true,
+    fromOrder:{id:d.id, number:String(d.number||d.id), note:t(d.customer_note)},
+    cust:{first_name:t(b.first_name), last_name:t(b.last_name), company:t(b.company), phone:t(b.phone),
+          email:t(b.email), address_1:bAddr, city:t(b.city)},
+    shipTo:diff?{first_name:t(sh.first_name),last_name:t(sh.last_name),address_1:sAddr,city:t(sh.city)}
+               :{first_name:'',last_name:'',address_1:'',city:''}
+  };
+  closeModal();
+  waOrdAddToggle();   // פותח מיד את חיפוש הקטלוג
+}
+function waOrdNoteFromPrev(){
+  waOrderSaveInputs(); const o=S.waOrd; if(!o||!o.fromOrder) return;
+  o.note=[String(o.note||'').trim(), o.fromOrder.note].filter(Boolean).join('\n');
+  o.fromOrder.note=''; waOrderRender();
+}
 function waOrdMainTotal(){ const o=S.waOrd; if(!o||!o.sel) return 0;
   return ((Number(o.sel.price)||0)+(o.gc?(Number(o.gc.price)||0):0))*(o.qty||1); }
 // ── 🛡️ Green Care למוצר הראשי — אותם מחירים שהאתר מציג ללקוח; נרשם כשורה כמו בקופת האתר ──
@@ -7878,6 +7905,7 @@ function waOrderRender(){
         <button class="btn-ghost" onclick="waOrderClose()">✕</button>
       </span>
     </div>
+    ${o.fromOrder?`<div class="muted" style="font-size:12.5px;margin-bottom:8px">פרטי הלקוח הועתקו מהזמנה #${escW(o.fromOrder.number)} — כדאי לוודא שהכתובת עדיין נכונה</div>`:''}
     ${d?`<div style="display:flex;gap:10px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:9px">
       ${d.image?`<img src="${escW(d.image)}" style="width:54px;height:54px;object-fit:contain;border-radius:8px;background:#fff">`:''}
       <div style="min-width:0;flex:1"><b style="font-size:13px">${escW(d.name)}</b>
@@ -7920,6 +7948,7 @@ function waOrderRender(){
       ${GM_PICKUP_BRANCHES.map((b,i)=>`<option value="${i}" ${o.pickupBranch===b?'selected':''}>${escW(b)}</option>`).join('')}
     </select>`:''}
     <textarea id="woNote" placeholder="הערה להזמנה (אופציונלי)" style="width:100%;min-height:40px;margin-top:6px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:13px;font-family:inherit">${escW(o.note||'')}</textarea>
+    ${o.fromOrder&&o.fromOrder.note?`<button class="btn-ghost" style="width:100%;margin-top:5px;padding:7px 10px;font-size:12px;text-align:right;border-style:dashed;white-space:normal" onclick="waOrdNoteFromPrev()">＋ העתק את ההערה מההזמנה הקודמת: "${escW(o.fromOrder.note.slice(0,140))}"</button>`:''}
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px">
       <b style="font-size:16px">סה״כ: ${fmt(total)}</b>
       <label style="display:flex;align-items:center;gap:6px;font-size:13px">תשלומים:
@@ -8540,7 +8569,7 @@ async function waOrderSubmit(payment){
   showLoading('יוצר הזמנה…');
   try{
     const r=await api('/api/admin/wa/order/create',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({phone:S.waPhone||'', customer:o.cust, items:(item?[item,...extras]:extras), source:o.blank?'greenos_manual':'whatsapp',
+      body:JSON.stringify({phone:(o.fromOrder?o.cust.phone:S.waPhone)||'', customer:o.cust, items:(item?[item,...extras]:extras), source:o.blank?'greenos_manual':'whatsapp',
         tradein:o.tradein?{device:o.tradein.device, credit:o.tradein.credit, product_id:d?(d.parent_id||d.id):0,
           brand:o.tradein.brand, model:o.tradein.model, storage:o.tradein.storage, cond:o.tradein.cond||{}, notes:o.tradein.notes||''}:null,
         ship_same:o.shipSame!==false, ship_to:o.shipTo,
@@ -12266,6 +12295,7 @@ function paintWcOrder(){
       ${(d.shipping_lines||[]).length?`<div class="muted" style="font-size:12.5px;display:flex;align-items:center;gap:5px">${ico('truck',13)} ${escW(d.shipping_lines.join(', '))}</div>`:''}
       ${phoneIntl.length>10?`<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn-ghost" style="padding:4px 10px;font-size:12px" onclick="closeModal();setAdminTab('wa');setTimeout(()=>openWaConv('${phoneIntl}'),600)">${ico('chat',13)} פתח שיחה בוואטסאפ</button>
       <button class="btn-ghost" style="padding:4px 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px" onclick="crmDial('${phoneIntl}',this)" title="חיוג מהמחשב — מצלצל לשלוחה שלך ואז מחבר ללקוח">${ico('phone',13)} חייג ללקוח</button></div>`:''}
+      ${isAdminCtx()?`<div style="margin-top:6px"><button class="btn-ghost" style="padding:7px 13px;font-size:12.5px;font-weight:700;color:#16a34a;border-color:#16a34a88;display:inline-flex;align-items:center;gap:6px" onclick="waOrderFromOrder()" title="פותח הזמנה חדשה עם פרטי הלקוח הזה — ההזמנה הנוכחית לא משתנה">${ico('cart',14)} הזמנה חדשה ללקוח הזה</button></div>`:''}
     </div>
     ${phoneIntl.length>10?`<details style="margin-bottom:16px" ontoggle="if(this.open)wcoLoadCalls('${phoneIntl}')">
       <summary class="muted" style="cursor:pointer;font-size:13px;display:flex;align-items:center;gap:6px">${ico('inbox',14)} שיחות טלפון של הלקוח</summary>
